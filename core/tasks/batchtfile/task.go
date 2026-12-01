@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 
 	"github.com/charmbracelet/log"
-	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
+	"github.com/krau/SaveAny-Bot/common/tdler"
 	"github.com/krau/SaveAny-Bot/common/utils/tgutil"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/core"
@@ -67,6 +66,16 @@ func (t *Task) Type() tasktype.TaskType {
 	return tasktype.TaskTypeTgfiles
 }
 
+func (t *Task) CachePaths() []string {
+	paths := make([]string, 0, len(t.elems))
+	for i := range t.elems {
+		if t.elems[i].localPath != "" {
+			paths = append(paths, t.elems[i].localPath)
+		}
+	}
+	return paths
+}
+
 func NewTaskElement(
 	stor storage.Storage,
 	path string,
@@ -84,7 +93,7 @@ func NewTaskElementWithID(
 	groupKey, caption, preserveCaption := sourceMetadata(file)
 	_, ok := stor.(storage.StorageCannotStream)
 	if !config.C().Stream || ok {
-		cachePath, err := filepath.Abs(filepath.Join(config.C().Temp.BasePath, fmt.Sprintf("%s_%s", id, fsutil.SafeBaseName(file.Name()))))
+		cachePath, err := tdler.CachePath(id, file.Name())
 		if err != nil {
 			return nil, fmt.Errorf("failed to get absolute path for cache: %w", err)
 		}

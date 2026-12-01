@@ -35,6 +35,9 @@ func PrepareResumable(ctx context.Context, file tfile.TGFile, statePath string) 
 }
 
 func prepare(ctx context.Context, file tfile.TGFile, statePath string) (tfile.TGFile, func(context.Context)) {
+	if ctx.Err() != nil {
+		return file, nil
+	}
 	relayChatID := config.C().Telegram.RelayChatID
 	if relayChatID == 0 {
 		return file, nil
@@ -94,6 +97,9 @@ func prepare(ctx context.Context, file tfile.TGFile, statePath string) (tfile.TG
 					)
 					return relayed, relayed.cleanup
 				}
+				if ctx.Err() != nil {
+					return file, nil
+				}
 				log.FromContext(ctx).Warnf("Relay resume message %d is no longer readable; forwarding again", state.RelayMessageID)
 				relayed.cleanup(ctx)
 			} else {
@@ -104,6 +110,9 @@ func prepare(ctx context.Context, file tfile.TGFile, statePath string) (tfile.TG
 		}
 	}
 
+	if ctx.Err() != nil {
+		return file, nil
+	}
 	updates, err := extCtx.ForwardMessages(sourceChatID, relayChatID, &tg.MessagesForwardMessagesRequest{
 		ID: []int{message.GetID()},
 	})
@@ -225,27 +234,36 @@ func (f *relayFile) cleanup(ctx context.Context) {
 		log.FromContext(ctx).Debugf("Relay message %d kept by configuration", f.relayMessageID)
 		return
 	}
-	peer, err := f.primary.ResolveInputPeerById(f.relayChatID)
+	if err := deleteRelayMessage(ctx, f.primary, f.relayChatID, f.relayMessageID); err != nil {
+		log.FromContext(ctx).Warnf("Relay message %d cleanup failed: %v", f.relayMessageID, err)
+	}
+}
+
+func deleteRelayMessage(ctx context.Context, primary *ext.Context, relayChatID int64, relayMessageID int) error {
+	if primary == nil {
+		return errors.New("telegram client is unavailable")
+	}
+	peer, err := primary.ResolveInputPeerById(relayChatID)
 	if err != nil {
-		return
+		return err
 	}
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	switch p := peer.(type) {
 	case *tg.InputPeerChannel:
-		_, err = f.primary.Raw.ChannelsDeleteMessages(cleanupCtx, &tg.ChannelsDeleteMessagesRequest{
+		_, err = primary.Raw.ChannelsDeleteMessages(cleanupCtx, &tg.ChannelsDeleteMessagesRequest{
 			Channel: &tg.InputChannel{ChannelID: p.ChannelID, AccessHash: p.AccessHash},
-			ID:      []int{f.relayMessageID},
+			ID:      []int{relayMessageID},
 		})
 	case *tg.InputPeerChat, *tg.InputPeerUser:
-		_, err = f.primary.Raw.MessagesDeleteMessages(cleanupCtx, &tg.MessagesDeleteMessagesRequest{
+		_, err = primary.Raw.MessagesDeleteMessages(cleanupCtx, &tg.MessagesDeleteMessagesRequest{
 			Revoke: true,
-			ID:     []int{f.relayMessageID},
+			ID:     []int{relayMessageID},
 		})
+	default:
+		return fmt.Errorf("unsupported relay peer %T", peer)
 	}
-	if err != nil {
-		log.FromContext(ctx).Warnf("Relay message %d cleanup failed: %v", f.relayMessageID, err)
-	}
+	return err
 }
 
 func (f *relayFile) recordServed(workerID uint) {

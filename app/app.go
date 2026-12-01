@@ -22,6 +22,7 @@ import (
 	"github.com/krau/SaveAny-Bot/core/resume"
 	"github.com/krau/SaveAny-Bot/database"
 	"github.com/krau/SaveAny-Bot/parsers"
+	"github.com/krau/SaveAny-Bot/pkg/enums/tasktype"
 	"github.com/krau/SaveAny-Bot/settings"
 	"github.com/krau/SaveAny-Bot/storage"
 	"github.com/krau/SaveAny-Bot/web"
@@ -63,6 +64,7 @@ func (a *App) Start() error {
 		log.Errorf("Failed to mark interrupted tasks: %v", err)
 	}
 	worker.Init(a.ctx, a.opts.DataDir)
+	core.RegisterArtifactCleaner(tasktype.TaskTypeTgfiles, cleanupTGFilesArtifacts)
 	core.Run(a.ctx)
 
 	cfg := a.svc.Config()

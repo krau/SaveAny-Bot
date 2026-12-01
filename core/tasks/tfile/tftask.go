@@ -3,10 +3,9 @@ package tfile
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/charmbracelet/log"
-	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
+	"github.com/krau/SaveAny-Bot/common/tdler"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/core"
 	"github.com/krau/SaveAny-Bot/pkg/enums/tasktype"
@@ -43,6 +42,13 @@ func (t *Task) Type() tasktype.TaskType {
 	return tasktype.TaskTypeTgfiles
 }
 
+func (t *Task) CachePaths() []string {
+	if t.localPath == "" {
+		return nil
+	}
+	return []string{t.localPath}
+}
+
 func NewTGFileTask(
 	id string,
 	ctx context.Context,
@@ -54,7 +60,7 @@ func NewTGFileTask(
 	metaJSON, metaVersion := buildFileMetadata(ctx, file)
 	_, ok := stor.(storage.StorageCannotStream)
 	if !config.C().Stream || ok {
-		cachePath, err := filepath.Abs(filepath.Join(config.C().Temp.BasePath, fmt.Sprintf("%s_%s", id, fsutil.SafeBaseName(file.Name()))))
+		cachePath, err := tdler.CachePath(id, file.Name())
 		if err != nil {
 			return nil, fmt.Errorf("failed to get absolute path for cache: %w", err)
 		}

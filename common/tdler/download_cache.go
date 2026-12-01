@@ -11,8 +11,17 @@ import (
 	"github.com/charmbracelet/log"
 
 	"github.com/krau/SaveAny-Bot/client/relay"
+	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
+	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/pkg/tfile"
+	"github.com/krau/mygotg/ext"
 )
+
+// CachePath returns the local download cache path for one Telegram file
+// element under the configured temporary directory.
+func CachePath(id, name string) (string, error) {
+	return filepath.Abs(filepath.Join(config.C().Temp.BasePath, fmt.Sprintf("%s_%s", id, fsutil.SafeBaseName(name))))
+}
 
 // DownloadToCache downloads file into cachePath, reporting download progress
 // through wrap. A complete cache file is reused as-is (e.g. when the previous
@@ -122,4 +131,23 @@ func DownloadToCache(
 		logger.Warnf("Failed to remove resume state: %v", err)
 	}
 	return nil
+}
+
+// CleanupCache removes cached files, resume bitmaps, and any persisted relay
+// message associated with cachePath.
+func CleanupCache(ctx context.Context, cachePath string, clients ...*ext.Context) {
+	if cachePath == "" {
+		return
+	}
+	logger := log.FromContext(ctx)
+	relay.CleanupResumeStateAny(ctx, clients, relay.ResumeStatePath(cachePath))
+	partPath := cachePath + ".part"
+	if err := RemoveResumeState(ResumeStatePath(partPath)); err != nil {
+		logger.Warnf("Failed to remove resume state: %v", err)
+	}
+	for _, path := range []string{partPath, cachePath} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logger.Warnf("Failed to remove cache file %s: %v", path, err)
+		}
+	}
 }
