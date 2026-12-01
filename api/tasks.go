@@ -255,8 +255,8 @@ func (s *server) deleteTask(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusConflict, "task_active", "cancel the task before deleting it")
 		return
 	}
-	if record.Type == tasktype.TaskTypeUpload.String() && record.Status == string(TaskStatusCancelled) && core.IsTaskRunning(taskID) {
-		WriteError(w, http.StatusConflict, "task_active", "wait for upload cancellation to finish before deleting it")
+	if record.Status == string(TaskStatusCancelled) && core.IsTaskRunning(taskID) {
+		WriteError(w, http.StatusConflict, "task_active", "wait for task cancellation to finish before deleting it")
 		return
 	}
 	if err := database.DeleteTaskRecord(r.Context(), taskID); err != nil {

@@ -38,9 +38,7 @@ func runTask(ctx context.Context, qtask *queue.Task[Executable]) {
 		return
 	}
 	if !started {
-		if isUpload {
-			cleanupTerminalUpload(recordCtx, qtask.ID)
-		}
+		cleanupTerminalTask(recordCtx, qtask.ID, qtask.Data)
 		return
 	}
 
@@ -84,9 +82,7 @@ func runTask(ctx context.Context, qtask *queue.Task[Executable]) {
 	saved, dbErr := database.FinishTaskRecord(recordCtx, qtask.ID, []taskstatus.Status{taskstatus.Running}, finished, itemRecords, metadata)
 	if dbErr != nil {
 		logger.Errorf("Failed to finish task record for %s: %v", qtask.ID, dbErr)
-		if isUpload {
-			cleanupTerminalUpload(recordCtx, qtask.ID)
-		}
+		cleanupTerminalTask(recordCtx, qtask.ID, qtask.Data)
 		return
 	}
 	if !saved {
@@ -113,8 +109,8 @@ func runTask(ctx context.Context, qtask *queue.Task[Executable]) {
 		logger.Infof("Task %s interrupted; it will resume after restart", qtask.ID)
 		return
 	}
-	if isUpload {
-		cleanupTerminalUpload(recordCtx, qtask.ID)
+	if isUpload || status == taskstatus.Cancelled {
+		cleanupTerminalTask(recordCtx, qtask.ID, qtask.Data)
 	}
 
 	event := taskevent.Event{TaskID: qtask.ID, Phase: taskevent.PhaseDone}
@@ -215,18 +211,45 @@ func CancelTask(ctx context.Context, id string) error {
 		taskevent.Emit(task.Context(), taskevent.Event{TaskID: id, Phase: taskevent.PhaseDone, Cancelled: true})
 	}
 	if !q.IsRunning(id) {
-		CleanupTaskArtifacts(recordCtx, record)
+		var exec Executable
+		cleanupCtx := recordCtx
+		if task != nil {
+			exec = task.Data
+			if taskCtx := task.Context(); taskCtx != nil {
+				cleanupCtx = context.WithoutCancel(taskCtx)
+			}
+		}
+		cleanupTaskArtifacts(cleanupCtx, record, exec)
 	}
 	return nil
 }
 
-func cleanupTerminalUpload(ctx context.Context, taskID string) {
-	if record, err := database.GetTaskRecord(ctx, taskID); err == nil && taskstatus.Status(record.Status).IsTerminal() {
-		CleanupTaskArtifacts(ctx, record)
+func cleanupTerminalTask(ctx context.Context, taskID string, task Executable) {
+	record, err := database.GetTaskRecord(ctx, taskID)
+	if err != nil {
+		return
+	}
+	status := taskstatus.Status(record.Status)
+	if !status.IsTerminal() {
+		return
+	}
+	if record.Type == tasktype.TaskTypeUpload.String() || status == taskstatus.Cancelled {
+		cleanupTaskArtifacts(ctx, record, task)
 	}
 }
 
 func CleanupTaskArtifacts(ctx context.Context, record *database.TaskRecord) {
+	cleanupTaskArtifacts(ctx, record, nil)
+}
+
+func cleanupTaskArtifacts(ctx context.Context, record *database.TaskRecord, task Executable) {
+	if record == nil {
+		return
+	}
+	if cleaner := artifactCleanerFor(tasktype.TaskType(record.Type)); cleaner != nil {
+		cleaner(ctx, record, task)
+		return
+	}
 	if record.Type != tasktype.TaskTypeUpload.String() {
 		return
 	}

@@ -23,8 +23,10 @@ var (
 	queueInstance *queue.TaskQueue[Executable]
 	workerWG      sync.WaitGroup
 
-	taskSinkFactoryMu sync.RWMutex
-	taskSinkFactory   func(Executable) taskevent.Sink
+	taskSinkFactoryMu  sync.RWMutex
+	taskSinkFactory    func(Executable) taskevent.Sink
+	artifactCleanersMu sync.RWMutex
+	artifactCleaners   = make(map[tasktype.TaskType]ArtifactCleaner)
 )
 
 // initQueue lazily creates the shared task queue.
@@ -60,6 +62,10 @@ type DestinationInfo interface {
 type ParamSource interface {
 	TaskParams() (json.RawMessage, error)
 }
+
+// ArtifactCleaner cleans up persisted or in-memory artifacts left by a
+// terminated task. task may be nil when cleaning from a persisted record.
+type ArtifactCleaner func(ctx context.Context, record *database.TaskRecord, task Executable)
 
 func worker(ctx context.Context, qe *queue.TaskQueue[Executable], semaphore chan struct{}) {
 	defer workerWG.Done()
@@ -123,6 +129,25 @@ func SetTaskSinkFactory(factory func(Executable) taskevent.Sink) {
 	taskSinkFactoryMu.Lock()
 	taskSinkFactory = factory
 	taskSinkFactoryMu.Unlock()
+}
+
+// RegisterArtifactCleaner registers a cleanup callback for terminated tasks of
+// taskType. Passing nil clears any previously registered cleaner.
+func RegisterArtifactCleaner(taskType tasktype.TaskType, cleaner ArtifactCleaner) {
+	artifactCleanersMu.Lock()
+	if cleaner == nil {
+		delete(artifactCleaners, taskType)
+	} else {
+		artifactCleaners[taskType] = cleaner
+	}
+	artifactCleanersMu.Unlock()
+}
+
+func artifactCleanerFor(taskType tasktype.TaskType) ArtifactCleaner {
+	artifactCleanersMu.RLock()
+	cleaner := artifactCleaners[taskType]
+	artifactCleanersMu.RUnlock()
+	return cleaner
 }
 
 func taskSinkFor(task Executable, source string) taskevent.Sink {
