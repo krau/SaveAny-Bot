@@ -10,17 +10,17 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "pinia": "^4.1.0",
-    "vue": "^3.5.44",
-    "vue-i18n": "^11.4.16",
-    "vue-router": "^5.4.0"
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-i18n": "^11.5.2",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@vitejs/plugin-vue": "^6.0.10",
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "^6.0.3",
-    "vite": "^8.3.5",
-    "vue-tsc": "^3.3.14"
+    "vite": "^8.4.4",
+    "vue-tsc": "^3.4.3"
   },
   "engines": {
     "node": ">=26"
