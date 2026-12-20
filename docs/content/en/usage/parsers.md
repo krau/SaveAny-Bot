@@ -7,7 +7,7 @@ weight: 9
 
 Besides files on Telegram, the bot can also save files from other websites via JavaScript plugins or built-in parsers.
 
-> See the [Contributing Parsers](../contribute) document for details.
+> See the [Contributing Parsers](../../contribute) document for details.
 
 Send a link that matches a parser. Built-in parsers:
 
@@ -39,4 +39,4 @@ registerParser({
 })
 ```
 
-`apiVersion` is the plugin ABI version and is independent of the plugin's own `version`. The current ABI is `"1"`; plugins with another value are rejected. The available globals are `console`, `ghttp` (`get`, `getJSON`, `head`), and `playwright`. `parse` returns an `Item` with `resources` containing `url`, `filename`, optional `mime_type`, `extension`, `size`, `hash`, `headers`, and `extra`.
+`apiVersion` is the plugin ABI version and is independent of the plugin's own `version`. The current ABI is `"1"`; plugins with another value are rejected. The available globals are `console`, `ghttp` (`get`, `getJSON`, `postJSON`, `head`), and `playwright`. `parse` returns an `Item` with `resources` containing `url`, `filename`, optional `mime_type`, `extension`, `size`, `hash`, `headers`, and `extra`.

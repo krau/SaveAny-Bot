@@ -20,6 +20,7 @@ Save Any Bot is a tool that allows you to save files from Telegram to various st
 - Multi-user
 - Automatic organization based on storage rules
 - Watch specific chats and automatically save messages, with filters
+- Upload local files from the web console to any configured storage
 - Transfer files between different storage backends
 - Integrate with yt-dlp to download and save media from 1000+ websites
 - Aria2 integration to download files from URLs/magnets and save to storages
@@ -29,6 +30,7 @@ Save Any Bot is a tool that allows you to save files from Telegram to various st
     - S3
     - WebDAV
     - Local disk
+    - Rclone (via command line)
     - Telegram (re-upload to specified chat)
 
 ## [Contributors](https://github.com/krau/SaveAny-Bot/graphs/contributors)

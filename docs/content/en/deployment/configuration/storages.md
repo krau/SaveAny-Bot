@@ -125,13 +125,10 @@ rclone supports many cloud storage services, including but not limited to:
 
 ### Usage Examples
 
-After configuring Google Drive, you can configure the storage like this:
+After configuring Google Drive, add a storage of type `rclone` on the **Storages** page with fields such as:
 
 ```text
-[[storages]]
 name = "GoogleDrive"
-type = "rclone"
-enable = true
 remote = "gdrive"
 base_path = "/SaveAnyBot"
 ```
@@ -139,10 +136,7 @@ base_path = "/SaveAnyBot"
 If using a custom rclone config file:
 
 ```text
-[[storages]]
 name = "MyRemote"
-type = "rclone"
-enable = true
 remote = "myremote"
 base_path = "/backup"
 config_path = "/path/to/rclone.conf"

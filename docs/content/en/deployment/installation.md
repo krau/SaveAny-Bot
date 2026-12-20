@@ -126,12 +126,12 @@ docker run -d --name saveany-bot \
     -v ./data:/app/data \
     -v ./downloads:/app/downloads \
     -v ./cache:/app/cache \
-    ghcr.io/krau/saveany-bot:v1-beta
+    ghcr.io/krau/saveany-bot:latest
 ```
 
 Read the tokenized URL from the logs and open it. With Docker, `127.0.0.1` means the Docker host; replace it with the host IP when opening the URL from another machine. For local storage in Docker, use `/app/downloads` as the base path.
 
-`v1-beta` is the moving beta channel. Pin an exact image tag when you need a reproducible deployment.
+`latest` tracks the newest stable release. Pin an exact image tag such as `1.0.0` when you need a reproducible deployment.
 
 ## Updates
 
@@ -141,13 +141,14 @@ Read the tokenized URL from the logs and open it. With Docker, `127.0.0.1` means
 ./saveany-bot up
 ```
 
-You can also send `/update` in Telegram. The updated process restarts itself; on Windows, restart it from your service manager.
+Then restart `saveany-bot` to run the new binary. You can also send `/update` in Telegram or trigger an update from **System** in the web console, which restarts the process automatically (on Windows, restart it from your service manager).
 
 ### Docker
 
 ```bash
-docker pull ghcr.io/krau/saveany-bot:v1-beta
-docker restart saveany-bot
+docker pull ghcr.io/krau/saveany-bot:latest
+docker stop saveany-bot && docker rm saveany-bot
+# Re-run the docker run command above with the same volume mounts
 ```
 
 ### Docker Compose

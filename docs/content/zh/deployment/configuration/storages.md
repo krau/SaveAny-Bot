@@ -127,24 +127,18 @@ flags = ["--transfers", "4", "--checkers", "8"]
 
 ### 使用示例
 
-配置 Google Drive 后, 可以这样配置存储:
+配置 Google Drive 后，在 **存储** 页面新增类型为 `rclone` 的存储并填写如下字段：
 
 ```text
-[[storages]]
 name = "GoogleDrive"
-type = "rclone"
-enable = true
 remote = "gdrive"
 base_path = "/SaveAnyBot"
 ```
 
-如果使用自定义的 rclone 配置文件:
+如果使用自定义的 rclone 配置文件：
 
 ```text
-[[storages]]
 name = "MyRemote"
-type = "rclone"
-enable = true
 remote = "myremote"
 base_path = "/backup"
 config_path = "/path/to/rclone.conf"
