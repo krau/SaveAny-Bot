@@ -199,7 +199,7 @@
 &lt;/h1>
 &lt;p>除 Telegram 文件外，Bot 还可通过内置解析器或 JavaScript 插件转存第三方网站内容。&lt;/p>
 &lt;blockquote>
-&lt;p>编写与贡献解析器请参阅&lt;a href="../contribute">相关文档&lt;/a>。&lt;/p>&lt;/blockquote>
+&lt;p>编写与贡献解析器请参阅&lt;a href="../../contribute">相关文档&lt;/a>。&lt;/p>&lt;/blockquote>
 &lt;p>向 Bot 发送符合解析器要求的链接。内置解析器：&lt;/p>
 &lt;ul>
 &lt;li>Twitter&lt;/li>
@@ -228,7 +228,7 @@
 &lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
 &lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> },
 &lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>})
-&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>&lt;code>apiVersion&lt;/code> 是插件 ABI 版本，与插件自身的 &lt;code>version&lt;/code> 独立。当前 ABI 为 &lt;code>&amp;quot;1&amp;quot;&lt;/code>，其他值会被拒绝。可用全局对象为 &lt;code>console&lt;/code>、&lt;code>ghttp&lt;/code>（&lt;code>get&lt;/code>、&lt;code>getJSON&lt;/code>、&lt;code>head&lt;/code>）和 &lt;code>playwright&lt;/code>。&lt;code>parse&lt;/code> 返回 &lt;code>Item&lt;/code>，其中 &lt;code>resources&lt;/code> 支持 &lt;code>url&lt;/code>、&lt;code>filename&lt;/code>，以及可选的 &lt;code>mime_type&lt;/code>、&lt;code>extension&lt;/code>、&lt;code>size&lt;/code>、&lt;code>hash&lt;/code>、&lt;code>headers&lt;/code>、&lt;code>extra&lt;/code>。&lt;/p></description></item><item><title>文件命名与重名策略</title><link>https://sabot.unv.app/usage/config/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://sabot.unv.app/usage/config/</guid><description>&lt;h1 id="文件命名与重名策略">
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>&lt;code>apiVersion&lt;/code> 是插件 ABI 版本，与插件自身的 &lt;code>version&lt;/code> 独立。当前 ABI 为 &lt;code>&amp;quot;1&amp;quot;&lt;/code>，其他值会被拒绝。可用全局对象为 &lt;code>console&lt;/code>、&lt;code>ghttp&lt;/code>（&lt;code>get&lt;/code>、&lt;code>getJSON&lt;/code>、&lt;code>postJSON&lt;/code>、&lt;code>head&lt;/code>）和 &lt;code>playwright&lt;/code>。&lt;code>parse&lt;/code> 返回 &lt;code>Item&lt;/code>，其中 &lt;code>resources&lt;/code> 支持 &lt;code>url&lt;/code>、&lt;code>filename&lt;/code>，以及可选的 &lt;code>mime_type&lt;/code>、&lt;code>extension&lt;/code>、&lt;code>size&lt;/code>、&lt;code>hash&lt;/code>、&lt;code>headers&lt;/code>、&lt;code>extra&lt;/code>。&lt;/p></description></item><item><title>文件命名与重名策略</title><link>https://sabot.unv.app/usage/config/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://sabot.unv.app/usage/config/</guid><description>&lt;h1 id="文件命名与重名策略">
  文件命名与重名策略
  &lt;a class="anchor" href="#%e6%96%87%e4%bb%b6%e5%91%bd%e5%90%8d%e4%b8%8e%e9%87%8d%e5%90%8d%e7%ad%96%e7%95%a5">#&lt;/a>
 &lt;/h1>
