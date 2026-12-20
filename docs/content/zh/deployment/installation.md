@@ -126,12 +126,12 @@ docker run -d --name saveany-bot \
     -v ./data:/app/data \
     -v ./downloads:/app/downloads \
     -v ./cache:/app/cache \
-    ghcr.io/krau/saveany-bot:v1-beta
+    ghcr.io/krau/saveany-bot:latest
 ```
 
 打开日志中输出的直达链接。Docker 部署时，链接中的 `127.0.0.1` 指宿主机；若从其他设备访问，请替换为宿主机 IP。若使用本地存储，容器内路径可设为 `/app/downloads`。
 
-`v1-beta` 是持续指向最新 v1 Beta 的移动 tag；需要可复现部署时，请改用具体的 beta 版本 tag。
+`latest` 指向最新稳定版；需要可复现部署时，请改用具体的版本 tag（如 `1.0.0`）。
 
 ## 更新
 
@@ -141,13 +141,14 @@ docker run -d --name saveany-bot \
 ./saveany-bot up
 ```
 
-或在 Telegram 中发送 `/update`。更新后进程会自动重启（Windows 环境需手动或由服务管理器重启）。
+更新完成后重启 `saveany-bot` 即可生效。也可以在 Telegram 中发送 `/update` 或在 Web 控制台的 **系统** 页面更新，这两种方式会自动重启进程（Windows 环境需手动或由服务管理器重启）。
 
 ### Docker
 
 ```bash
-docker pull ghcr.io/krau/saveany-bot:v1-beta
-docker restart saveany-bot
+docker pull ghcr.io/krau/saveany-bot:latest
+docker stop saveany-bot && docker rm saveany-bot
+# 使用相同的挂载卷重新执行上面的 docker run 命令
 ```
 
 ### Docker Compose
