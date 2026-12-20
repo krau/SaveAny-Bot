@@ -44,7 +44,7 @@ jobs:
 
   build-matrix:
     name: Release Go Binary
-    needs: test
+    needs: [test, create-release]
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -79,6 +79,7 @@ jobs:
         run: |
           VERSION=$(echo "${{ github.ref }}" | sed 's/refs\/tags\/v//')
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
+          echo "BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_ENV
 
       - name: Build Web UI
         run: |
@@ -99,7 +100,7 @@ jobs:
           ldflags: >-
             -s -w
             -X "github.com/krau/SaveAny-Bot/config.Version=${{ env.VERSION }}"
-            -X "github.com/krau/SaveAny-Bot/config.BuildTime=${{ github.event.repository.updated_at }}"
+            -X "github.com/krau/SaveAny-Bot/config.BuildTime=${{ env.BUILD_TIME }}"
             -X "github.com/krau/SaveAny-Bot/config.GitCommit=${{ github.sha }}"
           binary_name: saveany-bot
         env:

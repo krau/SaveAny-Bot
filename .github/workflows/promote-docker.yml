@@ -10,7 +10,7 @@ on:
       target:
         description: Channel tag to create or update
         required: true
-        default: v1-beta
+        default: latest
         type: string
 
 permissions:

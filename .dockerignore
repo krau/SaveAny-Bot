@@ -9,5 +9,14 @@ cache/
 docs/
 docker-compose.*
 playwright/
+tmp/
+temp/
+dist/
+public/
+testplugins/
+saveany-bot
+.aws/
+.codegraph/
+.hugo_build.lock
 web/ui/node_modules
 web/dist
