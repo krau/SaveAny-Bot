@@ -12,7 +12,10 @@ import (
 	"github.com/unvgo/ghselfupdate"
 )
 
-var updateMu sync.Mutex
+var (
+	updateMu            sync.Mutex
+	detectLatestRelease = ghselfupdate.DetectLatest
+)
 
 type updateInfoResponse struct {
 	Current     string     `json:"current"`
@@ -47,21 +50,25 @@ func checkUpdate() (*updateInfoResponse, error) {
 			info.ReasonCode = "docker"
 		case errors.Is(err, selfupdate.ErrDevBuild):
 			info.ReasonCode = "dev_build"
+			return info, nil
 		case errors.Is(err, selfupdate.ErrNotWritable):
 			info.ReasonCode = "not_writable"
 		default:
 			info.ReasonCode = "not_updatable"
+			return info, nil
 		}
-		return info, nil
+	} else {
+		info.Updatable = true
 	}
-	info.Updatable = true
-	latest, ok, err := ghselfupdate.DetectLatest(config.GitRepo)
+	latest, ok, err := detectLatestRelease(config.GitRepo)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		info.ReasonCode = "no_release"
-		info.Reason = "no release found"
+		if info.ReasonCode == "" {
+			info.ReasonCode = "no_release"
+			info.Reason = "no release found"
+		}
 		return info, nil
 	}
 	info.Latest = latest.Version.String()
@@ -69,6 +76,9 @@ func checkUpdate() (*updateInfoResponse, error) {
 	info.URL = latest.AssetURL
 	info.Size = int64(latest.AssetByteSize)
 	info.PublishedAt = latest.PublishedAt
+	if !info.Updatable {
+		return info, nil
+	}
 	if err := selfupdate.CheckTarget(current, latest.Version); err == nil {
 		info.Available = true
 	} else if errors.Is(err, selfupdate.ErrMajorUpgrade) {
