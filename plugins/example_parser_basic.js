@@ -8,6 +8,7 @@
 const metadata = {
     name: "Example Parser", // 插件名称
     version: "1.0.0", // 插件版本号
+    apiVersion: "1", // 插件 ABI 版本，当前固定为 "1"
     description: "A parser for example links", // 插件描述
     author: "Krau", // 插件作者
 }
