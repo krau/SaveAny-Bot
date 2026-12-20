@@ -87,8 +87,10 @@ func (s *server) isPublic(r *http.Request) bool {
 }
 
 func (s *server) authToken() string {
-	if token := strings.TrimSpace(s.deps.Settings.Config().Web.APIToken); token != "" {
-		return token
+	if s.deps.Settings != nil {
+		if token := strings.TrimSpace(s.deps.Settings.Config().Web.APIToken); token != "" {
+			return token
+		}
 	}
 	return s.deps.WebToken
 }
@@ -138,8 +140,20 @@ func (s *server) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func remoteHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
 func (s *server) tokenLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if !s.logins.allow(remoteHost(r)) {
+		WriteError(w, http.StatusTooManyRequests, "too_many_attempts", "too many login attempts")
+		return
+	}
 	if !s.validToken(strings.TrimSpace(r.URL.Query().Get("token"))) {
 		WriteError(w, http.StatusUnauthorized, "invalid_token", "invalid access token")
 		return
@@ -152,11 +166,7 @@ func (s *server) tokenLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	if !s.logins.allow(host) {
+	if !s.logins.allow(remoteHost(r)) {
 		WriteError(w, http.StatusTooManyRequests, "too_many_attempts", "too many login attempts")
 		return
 	}
@@ -215,6 +225,10 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 			log.FromContext(r.Context()).Warnf("Failed to delete web session: %v", err)
 		}
 	}
+	secureCookie := false
+	if s.deps.Settings != nil {
+		secureCookie = s.deps.Settings.Config().Web.SecureCookie
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
@@ -222,6 +236,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   secureCookie,
 	})
 	w.WriteHeader(http.StatusNoContent)
 }
