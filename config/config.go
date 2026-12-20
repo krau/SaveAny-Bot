@@ -126,7 +126,7 @@ func DefaultsMap(dataDir string) map[string]any {
 		"transfer_budget":      0,
 		"relay_min_size_mb":    8,
 		"chunk_retries":        20,
-		"log.level":            "debug",
+		"log.level":            "info",
 
 		"cache.ttl":          86400,
 		"cache.num_counters": 1e5,
@@ -176,7 +176,7 @@ func Default(dataDir string) Config {
 		TransferBudget:     0,
 		RelayMinSizeMB:     8,
 		ChunkRetries:       20,
-		Log:                logConfig{Level: "debug"},
+		Log:                logConfig{Level: "info"},
 		Cache: cacheConfig{
 			TTL:         86400,
 			NumCounters: 1e5,
