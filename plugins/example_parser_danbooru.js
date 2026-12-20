@@ -4,6 +4,7 @@
 const metadata = {
     name: "Danbooru Post Parser",
     version: "1.0.0",
+    apiVersion: "1",
     description: "Parse Danbooru post links via official JSON API",
     author: "Krau",
 };
@@ -68,9 +69,14 @@ const parse = function (sourceURL) {
     console.log("Danbooru requesting", "url", apiURL);
     // You can use ghttp.getJSON to fetch and parse JSON in one step.
     // While the ghttp.get can be used to fetch raw response.
-    const data = ghttp.getJSON(apiURL);
+    const resp = ghttp.getJSON(apiURL);
 
-    if (data && data.error) {
+    if (!resp || resp.error) {
+        throw new Error((resp && resp.error) || "danbooru request failed");
+    }
+
+    const data = resp.data || {};
+    if (data.error) {
         throw new Error(data.message || "danbooru returned error");
     }
 

@@ -55,7 +55,8 @@ type Item struct {
 
 ```js
 const metadata = {
-    version: "1.0.0", // 插件兼容版本号, 必须提供, 其他字段可选
+    version: "1.0.0", // 插件自身版本号 (semver), 必须提供
+    apiVersion: "1", // 插件 ABI 版本号, 当前为 "1" (留空默认 "1")
     name: "Example Parser", // 插件名称
     description: "A parser for example links", // 插件描述
     author: "Krau", // 插件作者
@@ -153,6 +154,15 @@ if (response.error) {
     throw new Error(response.error);
 }
 console.log(response.data);
+```
+
+**ghttp.head(url: string)** 发起 HEAD 请求, 成功时返回 `{ status: number, headers: Record<string, string> }`, 失败时返回包含 `error` 字段的对象:
+
+```js
+const head = ghttp.head("https://example.com/file.mp4");
+if (!head.error) {
+    console.log(head.status, head.headers["Content-Length"]);
+}
 ```
 
 #### Playwright
