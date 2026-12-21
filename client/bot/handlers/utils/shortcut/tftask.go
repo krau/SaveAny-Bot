@@ -48,9 +48,7 @@ func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor
 		if !matched {
 			goto startCreateTask
 		}
-		if matchedDirPath != "" {
-			dirPath = matchedDirPath.String()
-		}
+		dirPath = matchedDirPath.Resolve(dirPath)
 		if matchedStorageName.Usable() {
 			stor, err = storage.GetStorageByUserIDAndName(ctx, user.ChatID, matchedStorageName.String())
 			if err != nil {
@@ -184,8 +182,9 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 				return dispatcher.EndGroups
 			}
 		}
-		if !matchedDirPath.NeedNewForAlbum() {
-			storPath := path.Join(matchedDirPath.String(), file.Name())
+		groupId, isGroup := file.Message().GetGroupedID()
+		if !matchedDirPath.NeedNewForAlbum() || !isGroup || groupId == 0 {
+			storPath := path.Join(matchedDirPath.Resolve(dirPath), file.Name())
 			if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
 				exists, err := fileStor.Exists(ctx, storPath)
 				if err != nil {
@@ -213,22 +212,13 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 			}
 			elems = append(elems, *elem)
 		} else {
-			groupId, isGroup := file.Message().GetGroupedID()
-			if !isGroup || groupId == 0 {
-				logger.Warnf("File %s is not in a group, skipping album handling", file.Name())
-				continue
-			}
-			fileDirPath := matchedDirPath.String()
-			if matchedDirPath.NeedNewForAlbum() {
-				fileDirPath = dirPath
-			}
 			if _, ok := albumFiles[groupId]; !ok {
 				albumFiles[groupId] = make([]albumFile, 0)
 			}
 			albumFiles[groupId] = append(albumFiles[groupId], albumFile{
 				file:    file,
 				storage: fileStor,
-				dirPath: fileDirPath,
+				dirPath: dirPath,
 			})
 		}
 	}

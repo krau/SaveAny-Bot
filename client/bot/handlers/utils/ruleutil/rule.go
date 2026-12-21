@@ -49,6 +49,15 @@ func (m MatchedDirPath) NeedNewForAlbum() bool {
 	return m != "" && m == rule.RuleDirPathNewForAlbum
 }
 
+// Resolve returns the concrete directory path for a non-album save, falling
+// back to fallback when empty or set to the NEW-FOR-ALBUM sentinel.
+func (m MatchedDirPath) Resolve(fallback string) string {
+	if m == "" || m.NeedNewForAlbum() {
+		return fallback
+	}
+	return m.String()
+}
+
 func ApplyRule(ctx context.Context, rules []database.Rule, inputs *ruleInput) (matched bool, matchedStorageName matchedStorName, dirPath MatchedDirPath) {
 	if inputs == nil || len(rules) == 0 {
 		return false, "", ""
