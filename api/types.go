@@ -189,6 +189,7 @@ type UserResponse struct {
 	FilenameTemplate   string            `json:"filename_template"`
 	ConflictStrategy   string            `json:"conflict_strategy"`
 	WatchNotify        bool              `json:"watch_notify"`
+	MergeForward       bool              `json:"merge_forward"`
 	StorageFilter      UserStorageFilter `json:"storage_filter"`
 }
 
@@ -202,6 +203,7 @@ type UserPatch struct {
 	FilenameTemplate *string            `json:"filename_template,omitempty"`
 	ConflictStrategy *string            `json:"conflict_strategy,omitempty"`
 	WatchNotify      *bool              `json:"watch_notify,omitempty"`
+	MergeForward     *bool              `json:"merge_forward,omitempty"`
 	StorageFilter    *UserStorageFilter `json:"storage_filter,omitempty"`
 }
 

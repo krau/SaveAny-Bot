@@ -71,7 +71,7 @@ startCreateTask:
 			return fmt.Errorf("failed to check storage path %s: %w", storagePath, err)
 		}
 		if exists && strategy == tcbdata.ConflictStrategyAsk {
-			return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, []tfile.TGFileMessage{file}, false, []string{conflictutil.FormatPath(stor.Name(), storagePath)}, trackMsgID)
+			return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, []tfile.TGFileMessage{file}, false, false, []string{conflictutil.FormatPath(stor.Name(), storagePath)}, trackMsgID)
 		}
 		if exists {
 			ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
@@ -123,9 +123,21 @@ startCreateTask:
 	return dispatcher.EndGroups
 }
 
+type BatchTaskOptions struct {
+	ConflictStrategy string
+	MergeBatch       bool
+}
+
 func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor storage.Storage, dirPath string, files []tfile.TGFileMessage, trackMsgID int, conflictStrategy ...string) error {
+	return CreateAndAddBatchTGFileTaskWithOptions(ctx, userID, chatID, stor, dirPath, files, trackMsgID, BatchTaskOptions{
+		ConflictStrategy: selectedConflictStrategy(conflictStrategy),
+	})
+}
+
+func CreateAndAddBatchTGFileTaskWithOptions(ctx *ext.Context, userID, chatID int64, stor storage.Storage, dirPath string, files []tfile.TGFileMessage, trackMsgID int, opts BatchTaskOptions) error {
 	logger := log.FromContext(ctx)
-	strategy := selectedConflictStrategy(conflictStrategy)
+	strategy := opts.ConflictStrategy
+	mergeBatch := opts.MergeBatch && len(files) > 1
 	user, err := database.GetUserByChatID(ctx, userID)
 	if err != nil {
 		logger.Errorf("Failed to get user by chat ID: %s", err)
@@ -142,19 +154,19 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 
 	useRule := user.ApplyRule && user.Rules != nil
 
-	applyRule := func(file tfile.TGFileMessage) (string, ruleutil.MatchedDirPath) {
+	applyRule := func(file tfile.TGFileMessage) (bool, string, ruleutil.MatchedDirPath) {
 		if !useRule {
-			return stor.Name(), ruleutil.MatchedDirPath(dirPath)
+			return false, stor.Name(), ruleutil.MatchedDirPath(dirPath)
 		}
-		matched, storName, dirP := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(file))
+		matched, storName, dirP := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(file, ruleutil.WithTreatAsAlbum(mergeBatch)))
 		if !matched {
-			return stor.Name(), ruleutil.MatchedDirPath(dirPath)
+			return false, stor.Name(), ruleutil.MatchedDirPath(dirPath)
 		}
 		storname := storName.String()
 		if !storName.Usable() {
 			storname = stor.Name()
 		}
-		return storname, dirP
+		return true, storname, dirP
 	}
 
 	skipped := make([]string, 0)
@@ -167,7 +179,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 	}
 	albumFiles := make(map[int64][]albumFile, 0)
 	for _, file := range files {
-		storName, matchedDirPath := applyRule(file)
+		ruleMatched, storName, matchedDirPath := applyRule(file)
 		fileStor := stor
 		if storName != stor.Name() && storName != "" {
 			fileStor, err = storage.GetStorageByUserIDAndName(ctx, user.ChatID, storName)
@@ -183,7 +195,9 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 			}
 		}
 		groupId, isGroup := file.Message().GetGroupedID()
-		if !matchedDirPath.NeedNewForAlbum() || !isGroup || groupId == 0 {
+		useMergedDir := mergeBatch && (!ruleMatched || matchedDirPath == "" || matchedDirPath.NeedNewForAlbum())
+		useAlbumDir := matchedDirPath.NeedNewForAlbum() && isGroup && groupId != 0
+		if !useMergedDir && !useAlbumDir {
 			storPath := path.Join(matchedDirPath.Resolve(dirPath), file.Name())
 			if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
 				exists, err := fileStor.Exists(ctx, storPath)
@@ -212,10 +226,14 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 			}
 			elems = append(elems, *elem)
 		} else {
-			if _, ok := albumFiles[groupId]; !ok {
-				albumFiles[groupId] = make([]albumFile, 0)
+			bucketKey := groupId
+			if useMergedDir {
+				bucketKey = 0
 			}
-			albumFiles[groupId] = append(albumFiles[groupId], albumFile{
+			if _, ok := albumFiles[bucketKey]; !ok {
+				albumFiles[bucketKey] = make([]albumFile, 0)
+			}
+			albumFiles[bucketKey] = append(albumFiles[bucketKey], albumFile{
 				file:    file,
 				storage: fileStor,
 				dirPath: dirPath,
@@ -257,6 +275,9 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 		// 对于需要新建目录的文件, 将第一个文件的文件名(去除扩展名)作为目录名
 		// 存储以第一个文件的存储为准
 		albumDir := strings.TrimSuffix(path.Base(afiles[0].file.Name()), path.Ext(afiles[0].file.Name()))
+		if albumDir == "" {
+			albumDir = "album"
+		}
 		albumStor := afiles[0].storage
 		for _, af := range afiles {
 			afstorPath := path.Join(af.dirPath, albumDir, af.file.Name())
@@ -290,7 +311,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 	}
 
 	if strategy == tcbdata.ConflictStrategyAsk && len(conflicts) > 0 {
-		return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, files, true, conflicts, trackMsgID)
+		return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, files, true, mergeBatch, conflicts, trackMsgID)
 	}
 
 	injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
@@ -327,7 +348,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 	return dispatcher.EndGroups
 }
 
-func promptTGFileConflictStrategy(ctx *ext.Context, chatID int64, storageName, dirPath string, files []tfile.TGFileMessage, asBatch bool, conflicts []string, trackMsgID int) error {
+func promptTGFileConflictStrategy(ctx *ext.Context, chatID int64, storageName, dirPath string, files []tfile.TGFileMessage, asBatch, mergeBatch bool, conflicts []string, trackMsgID int) error {
 	markup, err := msgelem.BuildConflictStrategyMarkup(tcbdata.Add{
 		TaskType:          tasktype.TaskTypeTgfiles,
 		SelectedStorageID: config.C().GetStorageIDByName(storageName),
@@ -335,6 +356,7 @@ func promptTGFileConflictStrategy(ctx *ext.Context, chatID int64, storageName, d
 		SelectedDirPath:   dirPath,
 		Files:             files,
 		AsBatch:           asBatch,
+		MergeBatch:        mergeBatch,
 	})
 	if err != nil {
 		return err

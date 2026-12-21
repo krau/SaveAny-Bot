@@ -13,10 +13,17 @@ import (
 )
 
 type ruleInput struct {
-	File tfile.TGFileMessage
+	File         tfile.TGFileMessage
+	TreatAsAlbum bool
 }
 
 type ruleInputOption func(*ruleInput)
+
+func WithTreatAsAlbum(v bool) ruleInputOption {
+	return func(i *ruleInput) {
+		i.TreatAsAlbum = v
+	}
+}
 
 func NewInput(file tfile.TGFileMessage, opts ...ruleInputOption) *ruleInput {
 	input := &ruleInput{
@@ -113,7 +120,7 @@ func ApplyRule(ctx context.Context, rules []database.Rule, inputs *ruleInput) (m
 				logger.Errorf("Failed to create rule: %s", err)
 				continue
 			}
-			ok, err := ru.Match(inputs.File.Message().GroupedID != 0)
+			ok, err := ru.Match(inputs.TreatAsAlbum || inputs.File.Message().GroupedID != 0)
 			if err != nil {
 				logger.Errorf("Failed to match rule: %s", err)
 				continue

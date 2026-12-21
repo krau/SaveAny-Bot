@@ -47,6 +47,7 @@ func configMenuMarkup() *tg.ReplyInlineMarkup {
 		}},
 		{Buttons: []tg.KeyboardInlineButton{
 			markup.Callback(i18n.T(i18nk.BotMsgConfigButtonTemplate), fmt.Appendf(nil, "%s template", tcbdata.TypeConfig)),
+			markup.Callback(i18n.T(i18nk.BotMsgConfigButtonMergeForward), fmt.Appendf(nil, "%s mergefwd", tcbdata.TypeConfig)),
 		}},
 	}}
 }
@@ -78,6 +79,8 @@ func handleConfigCallback(ctx *ext.Context, update *ext.Update) error {
 		return handleConfigStorageCallback(ctx, update)
 	case "template":
 		return handleConfigTemplateCallback(ctx, update)
+	case "mergefwd":
+		return handleConfigMergeForwardCallback(ctx, update)
 	default:
 		return invaildDataAnswer()
 	}
@@ -109,6 +112,28 @@ func handleConfigSilentCallback(ctx *ext.Context, update *ext.Update) error {
 	state := i18n.T(i18nk.BotMsgCommonInfoSilentModeOff)
 	if user.Silent {
 		state = i18n.T(i18nk.BotMsgCommonInfoSilentModeOn)
+	}
+	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{
+		ID:          update.CallbackQuery.GetMsgID(),
+		Message:     configMenuText(state),
+		ReplyMarkup: configMenuMarkup(),
+	})
+	return dispatcher.EndGroups
+}
+
+func handleConfigMergeForwardCallback(ctx *ext.Context, update *ext.Update) error {
+	userID := update.CallbackQuery.GetUserID()
+	user, err := database.GetUserByChatID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	user.MergeForward = !user.MergeForward
+	if err := database.UpdateUser(ctx, user); err != nil {
+		return err
+	}
+	state := i18n.T(i18nk.BotMsgConfigInfoMergeForwardOff)
+	if user.MergeForward {
+		state = i18n.T(i18nk.BotMsgConfigInfoMergeForwardOn)
 	}
 	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{
 		ID:          update.CallbackQuery.GetMsgID(),

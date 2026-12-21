@@ -198,3 +198,132 @@ func TestCreateAndAddBatchTGFileTaskKeepsUngroupedFilesOnNewForAlbum(t *testing.
 		}
 	}
 }
+
+func TestCreateAndAddMergedBatchCombinesAlbumAndVideoIntoOneFolder(t *testing.T) {
+	const userID = 44
+	database.Init(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	t.Cleanup(func() {
+		for _, task := range core.GetQueuedTasks(t.Context()) {
+			_ = core.CancelTask(t.Context(), task.ID)
+		}
+		if err := database.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if err := database.CreateUser(t.Context(), userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateUserApplyRule(t.Context(), userID, true); err != nil {
+		t.Fatal(err)
+	}
+	user, err := database.GetUserByChatID(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.CreateRule(t.Context(), &database.Rule{
+		UserID:  user.ID,
+		Type:    rule.IsAlbum.String(),
+		Content: "true",
+		DirPath: rule.RuleDirPathNewForAlbum,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := newTestExtContext(t, userID)
+	files := []tfile.TGFileMessage{
+		makeTestTGFile(t, ctx.Raw, 301, 8888, "pic1.jpg"),
+		makeTestTGFile(t, ctx.Raw, 302, 8888, "pic2.jpg"),
+		makeTestTGFile(t, ctx.Raw, 303, 0, "clip.mp4"),
+	}
+	if err := CreateAndAddBatchTGFileTaskWithOptions(ctx, userID, userID, &stubStorage{name: "local"}, "inbox", files, 2, BatchTaskOptions{
+		MergeBatch: true,
+	}); err != dispatcher.EndGroups {
+		t.Fatalf("CreateAndAddBatchTGFileTaskWithOptions: %v", err)
+	}
+
+	records, _, err := database.ListTaskRecords(t.Context(), database.TaskFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("task records = %d, want 1", len(records))
+	}
+	var spec taskspec.TGFile
+	if err := json.Unmarshal([]byte(records[0].Params), &spec); err != nil {
+		t.Fatalf("unmarshal task params: %v", err)
+	}
+	got := make(map[string]string, len(spec.Items))
+	for _, item := range spec.Items {
+		got[item.Name] = item.Path
+	}
+	want := map[string]string{
+		"pic1.jpg": "inbox/pic1/pic1.jpg",
+		"pic2.jpg": "inbox/pic1/pic2.jpg",
+		"clip.mp4": "inbox/pic1/clip.mp4",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("items = %v, want %v", got, want)
+	}
+	for name, wantPath := range want {
+		if got[name] != wantPath {
+			t.Errorf("item %s path = %q, want %q", name, got[name], wantPath)
+		}
+	}
+}
+
+func TestCreateAndAddMergedBatchWithoutRulesCreatesSharedFolder(t *testing.T) {
+	const userID = 45
+	database.Init(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	t.Cleanup(func() {
+		for _, task := range core.GetQueuedTasks(t.Context()) {
+			_ = core.CancelTask(t.Context(), task.ID)
+		}
+		if err := database.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if err := database.CreateUser(t.Context(), userID); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := newTestExtContext(t, userID)
+	files := []tfile.TGFileMessage{
+		makeTestTGFile(t, ctx.Raw, 401, 0, "clip.mp4"),
+		makeTestTGFile(t, ctx.Raw, 402, 0, "photo.jpg"),
+	}
+	if err := CreateAndAddBatchTGFileTaskWithOptions(ctx, userID, userID, &stubStorage{name: "local"}, "inbox", files, 2, BatchTaskOptions{
+		MergeBatch: true,
+	}); err != dispatcher.EndGroups {
+		t.Fatalf("CreateAndAddBatchTGFileTaskWithOptions: %v", err)
+	}
+
+	records, _, err := database.ListTaskRecords(t.Context(), database.TaskFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("task records = %d, want 1", len(records))
+	}
+	var spec taskspec.TGFile
+	if err := json.Unmarshal([]byte(records[0].Params), &spec); err != nil {
+		t.Fatalf("unmarshal task params: %v", err)
+	}
+	got := make(map[string]string, len(spec.Items))
+	for _, item := range spec.Items {
+		got[item.Name] = item.Path
+	}
+	want := map[string]string{
+		"clip.mp4":  "inbox/clip/clip.mp4",
+		"photo.jpg": "inbox/clip/photo.jpg",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("items = %v, want %v", got, want)
+	}
+	for name, wantPath := range want {
+		if got[name] != wantPath {
+			t.Errorf("item %s path = %q, want %q", name, got[name], wantPath)
+		}
+	}
+}

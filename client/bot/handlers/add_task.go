@@ -83,7 +83,10 @@ func handleAddCallback(ctx *ext.Context, update *ext.Update) error {
 	switch data.TaskType {
 	case tasktype.TaskTypeTgfiles:
 		if data.AsBatch {
-			return shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, userID, chatID(update), selectedStorage, dirPath, data.Files, msgID, data.ConflictStrategy)
+			return shortcut.CreateAndAddBatchTGFileTaskWithOptions(ctx, userID, chatID(update), selectedStorage, dirPath, data.Files, msgID, shortcut.BatchTaskOptions{
+				ConflictStrategy: data.ConflictStrategy,
+				MergeBatch:       data.MergeBatch,
+			})
 		}
 		return shortcut.CreateAndAddTGFileTaskWithEdit(ctx, userID, chatID(update), selectedStorage, dirPath, data.Files[0], msgID, data.ConflictStrategy)
 	case tasktype.TaskTypeTphpics:

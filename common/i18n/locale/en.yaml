@@ -286,6 +286,7 @@ bot:
       button_silent: "Silent mode"
       button_default_storage: "Default storage"
       button_template: "Filename template"
+      button_merge_forward: "Merge forwards"
       button_back: "Back"
       button_filename_strategy: "Filename strategy"
       button_conflict_strategy: "Duplicate file strategy"
@@ -315,6 +316,8 @@ bot:
         Template only takes effect when filename strategy is set to 'Custom template'.
         If template parsing fails, it will fall back to default filename.
       info_template_updated: "Filename template updated"
+      info_merge_forward_on: "Merge forwards enabled: media arriving within the aggregation window will be saved into one new folder"
+      info_merge_forward_off: "Merge forwards disabled"
       info_current_template_prefix: "Current template: {{.Template}}"
     download:
       usage: |

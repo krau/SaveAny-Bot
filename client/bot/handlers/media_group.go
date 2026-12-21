@@ -24,6 +24,7 @@ import (
 
 // mediaGroupKey uniquely identifies a media group by chat, sender, and group
 // ID so files from different users in the same chat can never be mixed.
+// A zero groupID represents a user's timed merge-forward window.
 type mediaGroupKey struct {
 	chatID  int64
 	userID  int64
@@ -31,32 +32,30 @@ type mediaGroupKey struct {
 }
 
 type MediaGroupHandler struct {
-	groups    map[mediaGroupKey][]tfile.TGFileMessage
-	timers    map[mediaGroupKey]*time.Timer
-	mu        sync.Mutex
-	timeout   time.Duration
-	setupOnce sync.Once
+	groups          map[mediaGroupKey][]tfile.TGFileMessage
+	merged          map[mediaGroupKey]bool
+	timers          map[mediaGroupKey]*time.Timer
+	mu              sync.Mutex
+	timeoutOverride time.Duration
 }
 
-func (m *MediaGroupHandler) SetupTimeout(timeoutSec int) {
-	m.setupOnce.Do(func() {
-		if timeoutSec < 1 {
-			timeoutSec = 1
-		}
-		m.timeout = time.Duration(timeoutSec) * time.Second
-	})
+func (m *MediaGroupHandler) effectiveTimeout() time.Duration {
+	if m.timeoutOverride > 0 {
+		return m.timeoutOverride
+	}
+	return time.Duration(max(config.C().Telegram.MediaGroupTimeout, 1)) * time.Second
 }
 
 var (
 	mediaGroupHandler = &MediaGroupHandler{
 		groups: make(map[mediaGroupKey][]tfile.TGFileMessage),
+		merged: make(map[mediaGroupKey]bool),
 		timers: make(map[mediaGroupKey]*time.Timer),
 		mu:     sync.Mutex{},
 	}
 )
 
-func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.Message, groupID int64) error {
-	mediaGroupHandler.SetupTimeout(max(config.C().Telegram.MediaGroupTimeout, 1))
+func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.Message, groupID int64, mergeBatch bool) error {
 	logger := log.FromContext(ctx)
 	media := message.Media
 	if !mediautil.IsSupported(media) || !mediafilter.Allowed(media) {
@@ -84,11 +83,14 @@ func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.M
 		mediaGroupHandler.groups[key] = make([]tfile.TGFileMessage, 0)
 	}
 	mediaGroupHandler.groups[key] = append(mediaGroupHandler.groups[key], file)
+	if mergeBatch {
+		mediaGroupHandler.merged[key] = true
+	}
 
 	if timer, exists := mediaGroupHandler.timers[key]; exists {
 		timer.Stop()
 	}
-	mediaGroupHandler.timers[key] = time.AfterFunc(mediaGroupHandler.timeout, func() {
+	mediaGroupHandler.timers[key] = time.AfterFunc(mediaGroupHandler.effectiveTimeout(), func() {
 		processMediaGroup(ctx, update, key)
 	})
 	return dispatcher.EndGroups
@@ -98,7 +100,9 @@ func processMediaGroup(ctx *ext.Context, update *ext.Update, key mediaGroupKey) 
 	logger := log.FromContext(ctx)
 	mediaGroupHandler.mu.Lock()
 	items := mediaGroupHandler.groups[key]
+	merged := mediaGroupHandler.merged[key]
 	delete(mediaGroupHandler.groups, key)
+	delete(mediaGroupHandler.merged, key)
 	delete(mediaGroupHandler.timers, key)
 	mediaGroupHandler.mu.Unlock()
 	if len(items) == 0 {
@@ -121,14 +125,17 @@ func processMediaGroup(ctx *ext.Context, update *ext.Update, key mediaGroupKey) 
 			shortcut.CreateAndAddTGFileTaskWithEdit(ctx, userId, key.chatID, stor, dirPath, items[0], msg.ID)
 			return
 		}
-		shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, userId, key.chatID, stor, dirPath, items, msg.ID)
+		shortcut.CreateAndAddBatchTGFileTaskWithOptions(ctx, userId, key.chatID, stor, dirPath, items, msg.ID, shortcut.BatchTaskOptions{
+			MergeBatch: merged,
+		})
 		return
 	}
 
 	stors := storage.GetUserStorages(ctx, userId)
 	markup, err := msgelem.BuildAddSelectStorageKeyboard(stors, tcbdata.Add{
-		Files:   items,
-		AsBatch: len(items) > 1,
+		Files:      items,
+		AsBatch:    len(items) > 1,
+		MergeBatch: merged && len(items) > 1,
 	})
 	if err != nil {
 		logger.Errorf("Failed to build storage selection keyboard: %s", err)

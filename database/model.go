@@ -19,6 +19,7 @@ type User struct {
 	Rules                []Rule
 	WatchChats           []WatchChat
 	WatchNotify          bool
+	MergeForward         bool
 	FilenameStrategy     string
 	FilenameTemplate     string
 	ConflictStrategy     string
