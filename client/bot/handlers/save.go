@@ -192,5 +192,5 @@ func handleBatchSave(ctx *ext.Context, update *ext.Update, args []string) error 
 		})
 		return dispatcher.EndGroups
 	}
-	return shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, responsibleUserID(update), chatID(update), stor, "", files, replied.ID)
+	return shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, responsibleUserID(update), chatID(update), stor, dirutil.PathFromContext(ctx), files, replied.ID)
 }

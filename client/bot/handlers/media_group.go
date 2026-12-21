@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gotd/td/tg"
+	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/dirutil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/mediautil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/shortcut"
@@ -115,11 +116,12 @@ func processMediaGroup(ctx *ext.Context, update *ext.Update, key mediaGroupKey) 
 	stor := storage.FromContext(ctx)
 	if stor != nil {
 		// In silent mode
+		dirPath := dirutil.PathFromContext(ctx)
 		if len(items) == 1 {
-			shortcut.CreateAndAddTGFileTaskWithEdit(ctx, userId, key.chatID, stor, "", items[0], msg.ID)
+			shortcut.CreateAndAddTGFileTaskWithEdit(ctx, userId, key.chatID, stor, dirPath, items[0], msg.ID)
 			return
 		}
-		shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, userId, key.chatID, stor, "", items, msg.ID)
+		shortcut.CreateAndAddBatchTGFileTaskWithEdit(ctx, userId, key.chatID, stor, dirPath, items, msg.ID)
 		return
 	}
 
