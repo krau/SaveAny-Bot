@@ -19,6 +19,7 @@ BookCommitPath = 'commit'
 BookEditPath = 'edit/main/docs'
 BookDateFormat = '2006/01/02'
 BookSearch = false
+images = ['og-image.png']
 
 [languages]
 
