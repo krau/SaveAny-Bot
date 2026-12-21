@@ -203,6 +203,7 @@ non-Telegram task pipeline are available immediately.&lt;/p></description></item
 &lt;li>&lt;strong>Silent mode&lt;/strong> — save incoming files directly to the default location&lt;/li>
 &lt;li>&lt;strong>Default storage&lt;/strong> — choose the storage (and directory) used by silent mode and unmatched rules&lt;/li>
 &lt;li>&lt;strong>Filename template&lt;/strong> — view the current template and the &lt;code>/template&lt;/code> usage&lt;/li>
+&lt;li>&lt;strong>Merge forwards&lt;/strong> — combine consecutive media sent or forwarded within the media group timeout into a single batch and save them into one new subdirectory (off by default)&lt;/li>
 &lt;/ul>
 &lt;p>Settings are stored per user and apply to all of that user&amp;rsquo;s subsequent save/transfer tasks.&lt;/p></description></item><item><title>Migrate from v0</title><link>https://sabot.unv.app/en/deployment/migration/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://sabot.unv.app/en/deployment/migration/</guid><description>&lt;h1 id="migrate-from-v0">
  Migrate from v0

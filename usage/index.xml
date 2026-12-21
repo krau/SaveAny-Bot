@@ -244,6 +244,7 @@
 &lt;li>&lt;strong>静默模式&lt;/strong>：直接保存到默认位置，不再每次询问&lt;/li>
 &lt;li>&lt;strong>默认存储&lt;/strong>：选择静默模式和无规则匹配时使用的默认存储及目录&lt;/li>
 &lt;li>&lt;strong>文件名模板&lt;/strong>：查看当前模板与 &lt;code>/template&lt;/code> 用法&lt;/li>
+&lt;li>&lt;strong>连续转发合批&lt;/strong>：将短时间窗口内连续发送/转发的媒体合并为同一批次并保存到同一个新建子目录（默认关闭）&lt;/li>
 &lt;/ul>
 &lt;p>设置按用户分别保存，对该用户后续所有的保存与转存任务生效。&lt;/p>
 &lt;h3 id="文件名策略">
@@ -308,17 +309,11 @@
 
 &lt;/blockquote>
 
-&lt;h2 id="template--自定义文件名模板">
- &lt;code>/template&lt;/code> — 自定义文件名模板
- &lt;a class="anchor" href="#template--%e8%87%aa%e5%ae%9a%e4%b9%89%e6%96%87%e4%bb%b6%e5%90%8d%e6%a8%a1%e6%9d%bf">#&lt;/a>
-&lt;/h2>
-&lt;p>当文件名策略设置为 &lt;code>自定义模板&lt;/code> 时, SaveAny-Bot 会用 &lt;code>/template&lt;/code> 配置的模板来渲染所保存文件的文件名.&lt;/p>
-&lt;pre tabindex="0">&lt;code>/template [模板]
-&lt;/code>&lt;/pre>&lt;ul>
-&lt;li>不带参数运行 &lt;code>/template&lt;/code> 会显示当前模板以及帮助说明&lt;/li>
-&lt;li>带模板字符串运行则会把它设为你的文件名模板&lt;/li>
-&lt;/ul>
-&lt;p>模板使用 Go &lt;a href="https://pkg.go.dev/text/template">&lt;code>text/template&lt;/code>&lt;/a> 语法. 可用变量如下:&lt;/p></description></item><item><title>HTTP API</title><link>https://sabot.unv.app/usage/api/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://sabot.unv.app/usage/api/</guid><description>&lt;h1 id="http-api">
+&lt;h3 id="连续转发合批">
+ 连续转发合批
+ &lt;a class="anchor" href="#%e8%bf%9e%e7%bb%ad%e8%bd%ac%e5%8f%91%e5%90%88%e6%89%b9">#&lt;/a>
+&lt;/h3>
+&lt;p>在 &lt;code>/config&lt;/code> 或 Web 控制台的 &lt;strong>用户&lt;/strong> 页面中开启 &lt;strong>连续转发合批&lt;/strong> 后，该用户在 &lt;code>media_group_timeout&lt;/code> 时间窗口内连续发送或转发的所有媒体（即使 Telegram 将部分相册的图片和视频拆成独立消息或不同的 &lt;code>GroupedID&lt;/code>）都会合并为同一个批次：&lt;/p></description></item><item><title>HTTP API</title><link>https://sabot.unv.app/usage/api/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://sabot.unv.app/usage/api/</guid><description>&lt;h1 id="http-api">
  HTTP API
  &lt;a class="anchor" href="#http-api">#&lt;/a>
 &lt;/h1>
