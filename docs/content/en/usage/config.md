@@ -16,6 +16,7 @@ The `/config` command contains the following per-user settings:
 - **Silent mode** — save incoming files directly to the default location
 - **Default storage** — choose the storage (and directory) used by silent mode and unmatched rules
 - **Filename template** — view the current template and the `/template` usage
+- **Merge forwards** — combine consecutive media sent or forwarded within the media group timeout into a single batch and save them into one new subdirectory (off by default)
 
 Settings are stored per user and apply to all of that user's subsequent save/transfer tasks.
 
@@ -39,6 +40,15 @@ Settings are stored per user and apply to all of that user's subsequent save/tra
 {{< hint info >}}
 The conflict strategy only kicks in for storage backends that can detect the existence of a file. Backends that do not support existence checks will fall back to overwriting.
 {{< /hint >}}
+
+### Merge forwards
+
+When **Merge forwards** is enabled for a user (in `/config` or on the **Users** page in the web console), all media messages sent or forwarded by that user within the configured `media_group_timeout` window are grouped into a single batch—even if Telegram splits videos and photos into separate messages or different `GroupedID`s.
+
+- If more than one file arrives in the window, they are saved together into one newly created subdirectory (named after the first file) unless a rule assigns an explicit concrete directory path.
+- If rules are enabled, files in a merged batch match `IS-ALBUM true` rules together, so an `IS-ALBUM true <storage> NEW-FOR-ALBUM` rule routes all files in the batch to the same storage and subdirectory.
+- A single file arriving alone in the window is saved normally without creating an extra subdirectory.
+- Disabled by default so users who do not need it incur no aggregation delay.
 
 ## `/template` — Custom Filename Template
 

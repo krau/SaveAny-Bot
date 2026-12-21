@@ -103,7 +103,7 @@ Returns the frozen v1 capability vocabulary and the database schema version.
 {
   "api_version": "v1",
   "version": "1.0.0",
-  "schema_version": 1,
+  "schema_version": 2,
   "chat_id_format": "bot_api",
   "task_types": ["tgfiles", "tphpics", "parseditem", "directlinks", "aria2", "ytdlp", "transfer", "upload"],
   "task_statuses": ["queued", "running", "completed", "partial", "failed", "cancelled"],
