@@ -17,6 +17,7 @@ export const zhHans = {
       enabled: '启用',
       disabled: '禁用',
       silent: '静默',
+      mergeForward: '合批',
     },
     filter: {
       blacklist: '黑名单',
@@ -35,6 +36,7 @@ export const zhHans = {
       silent: '静默模式',
       applyRule: '应用规则',
       watchNotify: '监听通知',
+      mergeForward: '连续转发合批',
       storageFilter: '存储过滤（{mode}）',
       storageFilterMode: '过滤模式',
       filenameStrategy: '文件名策略',
@@ -86,6 +88,7 @@ export const en = {
       enabled: 'Enabled',
       disabled: 'Disabled',
       silent: 'Silent',
+      mergeForward: 'Merge forwards',
     },
     filter: {
       blacklist: 'Blacklist',
@@ -104,6 +107,7 @@ export const en = {
       silent: 'Silent mode',
       applyRule: 'Apply rules',
       watchNotify: 'Watch notifications',
+      mergeForward: 'Merge forwards',
       storageFilter: 'Storage filter ({mode})',
       storageFilterMode: 'Filter mode',
       filenameStrategy: 'Filename strategy',

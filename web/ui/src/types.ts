@@ -143,6 +143,7 @@ export interface UserItem {
   filename_template: string
   conflict_strategy: string
   watch_notify: boolean
+  merge_forward: boolean
   storage_filter: UserStorageFilter
 }
 
@@ -156,6 +157,7 @@ export interface UserPatch {
   filename_template?: string
   conflict_strategy?: string
   watch_notify?: boolean
+  merge_forward?: boolean
   storage_filter?: UserStorageFilter
 }
 

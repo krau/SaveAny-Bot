@@ -68,6 +68,7 @@ const form = reactive({
   default_dir_id: '',
   apply_rule: false,
   watch_notify: false,
+  merge_forward: false,
   filename_strategy: '',
   filename_template: '',
   conflict_strategy: '',
@@ -98,7 +99,7 @@ function openCreate() {
   editing.value = null
   Object.assign(form, {
     chat_id: '', enabled: true, silent: false, default_storage_id: '', default_dir_id: '', apply_rule: false,
-    watch_notify: false, filename_strategy: '', filename_template: '', conflict_strategy: '',
+    watch_notify: false, merge_forward: false, filename_strategy: '', filename_template: '', conflict_strategy: '',
     mode: 'blacklist', storage_ids: [],
   })
   formOpen.value = true
@@ -115,6 +116,7 @@ async function openEdit(user: UserItem) {
     default_dir_id: user.default_dir_id ? String(user.default_dir_id) : '',
     apply_rule: user.apply_rule,
     watch_notify: user.watch_notify,
+    merge_forward: user.merge_forward,
     filename_strategy: user.filename_strategy,
     filename_template: user.filename_template,
     conflict_strategy: user.conflict_strategy,
@@ -151,6 +153,7 @@ async function save() {
     default_dir_id: form.default_dir_id ? Number(form.default_dir_id) : 0,
     apply_rule: form.apply_rule,
     watch_notify: form.watch_notify,
+    merge_forward: form.merge_forward,
     filename_strategy: form.filename_strategy,
     filename_template: form.filename_template,
     conflict_strategy: form.conflict_strategy,
@@ -231,6 +234,7 @@ async function remove(user: UserItem) {
                   {{ user.enabled ? t('users.status.enabled') : t('users.status.disabled') }}
                 </span>
                 <span v-if="user.silent" class="badge info">{{ t('users.status.silent') }}</span>
+                <span v-if="user.merge_forward" class="badge info">{{ t('users.status.mergeForward') }}</span>
               </div>
             </td>
             <td>{{ storageName(user.default_storage_id) || '—' }}</td>
@@ -264,6 +268,7 @@ async function remove(user: UserItem) {
                 {{ user.enabled ? t('users.status.enabled') : t('users.status.disabled') }}
               </span>
               <span v-if="user.silent" class="badge info">{{ t('users.status.silent') }}</span>
+                <span v-if="user.merge_forward" class="badge info">{{ t('users.status.mergeForward') }}</span>
             </div>
           </div>
           <dl class="user-mobile-details">
@@ -344,6 +349,7 @@ async function remove(user: UserItem) {
               <label class="checkbox"><input v-model="form.silent" type="checkbox" /><span>{{ t('users.form.silent') }}</span></label>
               <label class="checkbox"><input v-model="form.apply_rule" type="checkbox" /><span>{{ t('users.form.applyRule') }}</span></label>
               <label class="checkbox"><input v-model="form.watch_notify" type="checkbox" /><span>{{ t('users.form.watchNotify') }}</span></label>
+              <label class="checkbox"><input v-model="form.merge_forward" type="checkbox" /><span>{{ t('users.form.mergeForward') }}</span></label>
             </div>
             <div class="field">
               <label for="user-filter-mode">{{ t('users.form.storageFilterMode') }}</label>
