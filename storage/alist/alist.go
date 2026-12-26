@@ -381,13 +381,27 @@ func (a *Alist) existsPathE(ctx context.Context, storagePath string) (bool, erro
 	if err := json.Unmarshal(data, &fsGetResp); err != nil {
 		return false, fmt.Errorf("failed to unmarshal fs get response: %w", err)
 	}
-	if fsGetResp.Code == http.StatusNotFound {
+	if isNotFoundResponse(fsGetResp.Code, fsGetResp.Message) {
 		return false, nil
 	}
 	if fsGetResp.Code != http.StatusOK {
 		return false, fmt.Errorf("failed to get file info from Alist: %d, %s", fsGetResp.Code, fsGetResp.Message)
 	}
 	return true, nil
+}
+
+// isNotFoundResponse reports whether an Alist/OpenList fs get response means
+// the path does not exist. Alist v3 returns code 404 for a missing object,
+// while some versions and OpenList return code 500 with "object not found".
+func isNotFoundResponse(code int, message string) bool {
+	if code == http.StatusNotFound {
+		return true
+	}
+	if code != http.StatusInternalServerError {
+		return false
+	}
+	msg := strings.ToLower(message)
+	return strings.Contains(msg, "object not found") || strings.Contains(msg, "no such file")
 }
 
 // Impl StorageCannotStream interface
