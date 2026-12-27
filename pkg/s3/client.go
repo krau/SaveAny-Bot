@@ -54,6 +54,12 @@ type completedPart struct {
 	ETag       string `xml:"ETag"`
 }
 
+type completeMultipartUploadResponse struct {
+	XMLName xml.Name
+	Code    string `xml:"Code"`
+	Message string `xml:"Message"`
+}
+
 type Config struct {
 	Endpoint        string
 	Region          string
@@ -375,6 +381,15 @@ func (c *Client) completeMultipartUpload(ctx context.Context, key, uploadID stri
 			return storagetypes.ErrAlreadyExists
 		}
 		return responseError("complete multipart upload", resp)
+	}
+	// S3 sends the 200 status before assembling the object, so a failure can
+	// still be reported in the body.
+	var result completeMultipartUploadResponse
+	if err := xml.NewDecoder(resp.Body).Decode(&result); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("decode complete multipart upload response: %w", err)
+	}
+	if result.XMLName.Local == "Error" {
+		return fmt.Errorf("complete multipart upload failed: %s: %s", result.Code, result.Message)
 	}
 	return nil
 }
