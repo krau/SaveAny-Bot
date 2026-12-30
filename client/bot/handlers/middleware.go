@@ -31,8 +31,9 @@ func chatID(u *ext.Update) int64 {
 	return tgutil.ChatID(u)
 }
 
-// isGroupChat reports whether the update belongs to a basic group or a
-// supergroup. Broadcast channels are not group chats.
+// isGroupChat reports whether the update belongs to a multi-user chat: a basic
+// group, supergroup, or broadcast channel. Only private chats receive
+// whitelist error replies and process plain messages.
 func isGroupChat(u *ext.Update) bool {
 	if u == nil {
 		return false
@@ -41,18 +42,22 @@ func isGroupChat(u *ext.Update) bool {
 		switch message.PeerID.(type) {
 		case *tg.PeerUser:
 			return false
-		case *tg.PeerChat:
+		case *tg.PeerChat, *tg.PeerChannel:
 			return true
-		case *tg.PeerChannel:
-			channel := u.GetChannel()
-			return channel == nil || channel.Megagroup
 		}
 	}
-	if u.GetChat() != nil {
+	if cb := u.CallbackQuery; cb != nil {
+		switch cb.Peer.(type) {
+		case *tg.PeerUser:
+			return false
+		case *tg.PeerChat, *tg.PeerChannel:
+			return true
+		}
+	}
+	if u.GetChat() != nil || u.GetChannel() != nil {
 		return true
 	}
-	channel := u.GetChannel()
-	return channel != nil && channel.Megagroup
+	return false
 }
 
 func checkPermission(ctx *ext.Context, update *ext.Update) error {
@@ -61,8 +66,8 @@ func checkPermission(ctx *ext.Context, update *ext.Update) error {
 		if cbq := update.CallbackQuery; cbq != nil {
 			ctx.AnswerCallback(msgelem.AlertCallbackAnswer(cbq.GetQueryID(), i18n.T(i18nk.BotMsgCommonErrorNoPermission, nil)))
 		} else if !isGroupChat(update) {
-			// Stay silent in groups: unaddressed traffic and unauthorized
-			// command attempts must not turn into reply spam.
+			// Reply only in private chats: unauthorized traffic in groups and
+			// channels must stay silent.
 			ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorNoPermission, nil)), nil)
 		}
 		return dispatcher.EndGroups

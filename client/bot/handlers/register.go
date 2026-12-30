@@ -45,9 +45,13 @@ func groupGate(_ *ext.Context, u *ext.Update) error {
 	switch message.PeerID.(type) {
 	case *tg.PeerUser, *tg.PeerChat:
 	case *tg.PeerChannel:
-		// The channel entity can be absent from short updates. Broadcast
-		// channel posts are rejected by the sender check below because their
-		// sender is the channel, not a user.
+		// Signed channel posts can carry a human sender, so reject broadcast
+		// channels explicitly. Post still marks channel posts when a short
+		// update omits the channel entity.
+		channel := u.GetChannel()
+		if message.Post || (channel != nil && !channel.Megagroup) {
+			return dispatcher.EndGroups
+		}
 	default:
 		return dispatcher.EndGroups
 	}
