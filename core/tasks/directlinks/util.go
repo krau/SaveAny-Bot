@@ -54,7 +54,7 @@ func parseFilenameExtended(cd string) string {
 	if len(parts) == 2 {
 		// parts[0] is charset (e.g., "UTF-8")
 		// parts[1] is percent-encoded value
-		decoded, err := url.QueryUnescape(parts[1])
+		decoded, err := url.PathUnescape(parts[1])
 		if err == nil {
 			return decoded
 		}
@@ -63,7 +63,7 @@ func parseFilenameExtended(cd string) string {
 	// Try with single quote delimiter as well (some servers use this)
 	parts = strings.SplitN(value, "'", 3)
 	if len(parts) >= 3 {
-		decoded, err := url.QueryUnescape(parts[2])
+		decoded, err := url.PathUnescape(parts[2])
 		if err == nil {
 			return decoded
 		}
