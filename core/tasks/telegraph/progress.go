@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/charmbracelet/log"
 	"github.com/gotd/td/telegram/message/entity"
@@ -24,6 +25,8 @@ type ProgressTracker interface {
 type Progress struct {
 	MessageID int
 	ChatID    int64
+	editsMu   sync.Mutex
+	edits     *tgutil.ProgressEditQueue
 }
 
 func (p *Progress) OnStart(ctx context.Context, info TaskInfo) {
@@ -45,11 +48,7 @@ func (p *Progress) OnStart(ctx context.Context, info TaskInfo) {
 	req.SetMessage(text)
 	req.SetEntities(entities)
 	req.SetReplyMarkup(tgutil.BuildCancelMarkup(info.TaskID()))
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		ext.EditMessage(p.ChatID, req)
-		return
-	}
+	p.submit(ctx, req, false)
 }
 
 func (p *Progress) OnProgress(ctx context.Context, info TaskInfo) {
@@ -73,11 +72,7 @@ func (p *Progress) OnProgress(ctx context.Context, info TaskInfo) {
 	req.SetMessage(text)
 	req.SetEntities(entities)
 	req.SetReplyMarkup(tgutil.BuildCancelMarkup(info.TaskID()))
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		ext.EditMessage(p.ChatID, req)
-		return
-	}
+	p.submit(ctx, req, false)
 }
 
 func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
@@ -85,26 +80,20 @@ func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
 	if err != nil {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			logger.Infof("Telegraph task %s was canceled", info.TaskID())
-			ext := tgutil.ExtFromContext(ctx)
-			if ext != nil {
-				ext.EditMessage(p.ChatID, &tg.MessagesEditMessageRequest{
-					ID: p.MessageID,
-					Message: i18n.T(i18nk.BotMsgProgressTaskCanceledWithId, map[string]any{
-						"TaskID": info.TaskID(),
-					}),
-				})
-			}
+			p.submit(ctx, &tg.MessagesEditMessageRequest{
+				ID: p.MessageID,
+				Message: i18n.T(i18nk.BotMsgProgressTaskCanceledWithId, map[string]any{
+					"TaskID": info.TaskID(),
+				}),
+			}, true)
 		} else {
 			logger.Errorf("Telegraph task %s failed: %s", info.TaskID(), err)
-			ext := tgutil.ExtFromContext(ctx)
-			if ext != nil {
-				ext.EditMessage(p.ChatID, &tg.MessagesEditMessageRequest{
-					ID: p.MessageID,
-					Message: i18n.T(i18nk.BotMsgProgressTaskFailedWithError, map[string]any{
-						"Error": err.Error(),
-					}),
-				})
-			}
+			p.submit(ctx, &tg.MessagesEditMessageRequest{
+				ID: p.MessageID,
+				Message: i18n.T(i18nk.BotMsgProgressTaskFailedWithError, map[string]any{
+					"Error": err.Error(),
+				}),
+			}, true)
 		}
 		return
 	}
@@ -127,10 +116,22 @@ func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
 	req.SetMessage(text)
 	req.SetEntities(entities)
 
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		ext.EditMessage(p.ChatID, req)
+	p.submit(ctx, req, true)
+}
+
+// submit queues a progress edit so a FLOOD_WAIT or a slow RPC never blocks
+// the task goroutine; intermediate edits are coalesced by the queue and the
+// final edit always stays last.
+func (p *Progress) submit(ctx context.Context, req *tg.MessagesEditMessageRequest, final bool) {
+	if tgutil.ExtFromContext(ctx) == nil {
+		return
 	}
+	p.editsMu.Lock()
+	defer p.editsMu.Unlock()
+	if p.edits == nil {
+		p.edits = tgutil.NewProgressEditQueue(tgutil.SendProgressEdit)
+	}
+	p.edits.Submit(ctx, p.ChatID, req, final)
 }
 
 func NewProgress(messageID int, chatID int64) *Progress {

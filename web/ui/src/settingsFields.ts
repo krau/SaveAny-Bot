@@ -365,6 +365,13 @@ export const telegramGroup: SettingsGroupDef = {
     { path: 'app_hash', label: 'settings.telegram.appHash', kind: 'password' },
     { path: 'rpc_retry', label: 'settings.telegram.rpcRetry', kind: 'number' },
     { path: 'media_group_timeout', label: 'settings.telegram.mediaGroupTimeout', kind: 'number' },
+    {
+      path: 'progress_edit_interval_seconds',
+      label: 'settings.telegram.progressEditInterval',
+      kind: 'number',
+      hint: 'settings.telegram.progressEditIntervalHint',
+      min: 1,
+    },
     { path: 'proxy.enable', label: 'settings.telegram.proxyEnable', kind: 'bool' },
     {
       path: 'proxy.url',

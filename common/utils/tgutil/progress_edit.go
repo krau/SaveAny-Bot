@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/gotd/td/tg"
+	"github.com/krau/SaveAny-Bot/config"
 	"golang.org/x/time/rate"
 )
 
@@ -14,7 +15,14 @@ import (
 // when Telegram asks the client to wait (FLOOD_WAIT).
 type ProgressSender func(ctx context.Context, chatID int64, req *tg.MessagesEditMessageRequest) error
 
-const progressEditInterval = time.Second
+// progressEditInterval returns the configured minimum interval between
+// progress edits in one chat, clamped to the valid range so a stale or
+// hand-edited stored value can never disable or stall the limiter.
+func progressEditInterval() time.Duration {
+	seconds := config.C().Telegram.ProgressEditIntervalSeconds
+	seconds = min(max(seconds, config.MinProgressEditIntervalSeconds), config.MaxProgressEditIntervalSeconds)
+	return time.Duration(seconds) * time.Second
+}
 
 var progressEditLimiters = struct {
 	sync.Mutex
@@ -22,12 +30,16 @@ var progressEditLimiters = struct {
 }{byChat: make(map[int64]*rate.Limiter)}
 
 func progressEditLimiter(chatID int64) *rate.Limiter {
+	limit := rate.Every(progressEditInterval())
 	progressEditLimiters.Lock()
 	defer progressEditLimiters.Unlock()
 	limiter := progressEditLimiters.byChat[chatID]
 	if limiter == nil {
-		limiter = rate.NewLimiter(rate.Every(progressEditInterval), 1)
+		limiter = rate.NewLimiter(limit, 1)
 		progressEditLimiters.byChat[chatID] = limiter
+	} else if limiter.Limit() != limit {
+		// Pick up configuration changes without a restart.
+		limiter.SetLimit(limit)
 	}
 	return limiter
 }

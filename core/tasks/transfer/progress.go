@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +30,8 @@ type Progress struct {
 	ChatID            int64
 	start             time.Time
 	lastUpdatePercent atomic.Int32
+	editsMu           sync.Mutex
+	edits             *tgutil.ProgressEditQueue
 }
 
 func NewProgressTracker(messageID int, chatID int64) ProgressTracker {
@@ -66,13 +69,7 @@ func (p *Progress) OnStart(ctx context.Context, info TaskInfo) {
 	req.SetEntities(entities)
 	req.SetReplyMarkup(tgutil.BuildCancelMarkup(info.TaskID()))
 
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		_, err := ext.EditMessage(p.ChatID, req)
-		if err != nil {
-			log.FromContext(ctx).Errorf("Failed to send progress start message: %s", err)
-		}
-	}
+	p.submit(ctx, req, false)
 }
 
 func (p *Progress) OnProgress(ctx context.Context, info TaskInfo) {
@@ -137,10 +134,7 @@ func (p *Progress) OnProgress(ctx context.Context, info TaskInfo) {
 	req.SetEntities(entities)
 	req.SetReplyMarkup(tgutil.BuildCancelMarkup(info.TaskID()))
 
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		ext.EditMessage(p.ChatID, req)
-	}
+	p.submit(ctx, req, false)
 }
 
 func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
@@ -200,10 +194,22 @@ func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
 	req.SetMessage(text)
 	req.SetEntities(entities)
 
-	ext := tgutil.ExtFromContext(ctx)
-	if ext != nil {
-		ext.EditMessage(p.ChatID, req)
+	p.submit(ctx, req, true)
+}
+
+// submit queues a progress edit so a FLOOD_WAIT or a slow RPC never blocks
+// the task goroutine; intermediate edits are coalesced by the queue and the
+// final edit always stays last.
+func (p *Progress) submit(ctx context.Context, req *tg.MessagesEditMessageRequest, final bool) {
+	if tgutil.ExtFromContext(ctx) == nil {
+		return
 	}
+	p.editsMu.Lock()
+	defer p.editsMu.Unlock()
+	if p.edits == nil {
+		p.edits = tgutil.NewProgressEditQueue(tgutil.SendProgressEdit)
+	}
+	p.edits.Submit(ctx, p.ChatID, req, final)
 }
 
 func formatDuration(d time.Duration) string {

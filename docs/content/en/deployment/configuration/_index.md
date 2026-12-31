@@ -36,6 +36,8 @@ Create a bot with [@BotFather](https://t.me/BotFather). `API ID` and `API Hash` 
 
 Saving bot settings starts the connection automatically. Userbot login happens on the Telegram page, with no terminal interaction inside the container.
 
+Progress messages are edited at most once per `progress_edit_interval_seconds` in each chat (default 1, range 1–60; **Settings → Telegram**). Raise it if Telegram frequently returns `FLOOD_WAIT` for progress edits; intermediate updates are coalesced and the final status is always sent. Changes apply without a restart.
+
 ### Helper bots
 
 Helper bots are optional. Add them in the **Helper bots** section of the **Telegram** page with a BotFather token, then add each bot to the destination Telegram chat with permission to send files. Telegram storage uploads are distributed across running helpers that can access the destination; helpers without access are skipped and uploads fall back to the primary bot. Helper bots do not handle commands.
