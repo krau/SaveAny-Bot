@@ -4,6 +4,13 @@ import (
 	"testing"
 )
 
+func TestParseFilenameExtendedLiteralPlus(t *testing.T) {
+	const header = "attachment; filename*=UTF-8''C++%20guide.pdf"
+	if got := parseFilename(header); got != "C++ guide.pdf" {
+		t.Errorf("parseFilename(%q) = %q, want %q", header, got, "C++ guide.pdf")
+	}
+}
+
 func TestParseFilenameFromURL(t *testing.T) {
 	tests := []struct {
 		name     string
