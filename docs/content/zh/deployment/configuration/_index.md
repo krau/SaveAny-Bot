@@ -36,6 +36,8 @@ Bot Token 在 [@BotFather](https://t.me/BotFather) 创建。`API ID` 和 `API Ha
 
 保存 Bot 配置后会自动建立连接。Userbot 的登录在 Telegram 页面完成，无需进入终端。
 
+同一聊天内进度消息的编辑间隔由 `progress_edit_interval_seconds` 控制（默认 1，范围 1–60；在 **设置 → Telegram** 中修改）。若进度编辑频繁触发 `FLOOD_WAIT` 可调大；中间进度会被合并，最终状态始终会发送。修改后无需重启即可生效。
+
 ### 辅助 Bot
 
 配置辅助 Bot 可提升 Telegram 文件的传输效率。在 **Telegram** 页面的 **辅助 Bot** 区域填入 Token，将辅助 Bot 加入目标 Telegram 聊天并授予发文件权限。Telegram 存储上传将自动分配给可用且在群内的辅助 Bot；若辅助 Bot 无法访问目标聊天，上传自动回退到主 Bot。辅助 Bot 不响应命令。

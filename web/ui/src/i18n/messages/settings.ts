@@ -130,6 +130,8 @@ export const zhHans = {
       appHash: 'API Hash',
       rpcRetry: 'RPC 重试次数',
       mediaGroupTimeout: '媒体组超时（秒）',
+      progressEditInterval: '进度编辑间隔（秒）',
+      progressEditIntervalHint: '同一聊天内进度消息编辑的最小间隔，范围 1–60 秒；调大可减少 FLOOD_WAIT',
       proxyEnable: '启用代理',
       proxyUrl: '代理地址',
       userbotEnable: '启用 Userbot',
@@ -280,6 +282,9 @@ export const en = {
       appHash: 'API Hash',
       rpcRetry: 'RPC retry count',
       mediaGroupTimeout: 'Media group timeout (seconds)',
+      progressEditInterval: 'Progress edit interval (seconds)',
+      progressEditIntervalHint:
+        'Minimum interval between progress message edits in one chat, 1–60 seconds; raise it to reduce FLOOD_WAIT',
       proxyEnable: 'Enable proxy',
       proxyUrl: 'Proxy URL',
       userbotEnable: 'Enable Userbot',

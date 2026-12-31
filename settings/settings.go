@@ -305,6 +305,8 @@ func Load(ctx context.Context, dataDir string) (config.Config, error) {
 	if cfg.Web.MaxUploadSizeMB < 1 {
 		cfg.Web.MaxUploadSizeMB = config.DefaultMaxUploadSizeMB
 	}
+	cfg.Telegram.ProgressEditIntervalSeconds = min(max(cfg.Telegram.ProgressEditIntervalSeconds,
+		config.MinProgressEditIntervalSeconds), config.MaxProgressEditIntervalSeconds)
 	return cfg, nil
 }
 
@@ -536,6 +538,11 @@ func validateGroup(cfg *config.Config, group string) error {
 	case GroupTelegram:
 		if cfg.Telegram.AppID < 0 {
 			return errors.New("app_id must be non-negative")
+		}
+		if seconds := cfg.Telegram.ProgressEditIntervalSeconds; seconds < config.MinProgressEditIntervalSeconds ||
+			seconds > config.MaxProgressEditIntervalSeconds {
+			return fmt.Errorf("progress_edit_interval_seconds must be between %d and %d",
+				config.MinProgressEditIntervalSeconds, config.MaxProgressEditIntervalSeconds)
 		}
 		if id := cfg.Telegram.RelayChatID; id != 0 && !constant.TDLibPeerID(id).IsChannel() {
 			return errors.New("relay_chat_id must be 0 or a Bot API channel ID such as -1001234567890")
