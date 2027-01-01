@@ -38,6 +38,7 @@ const appId = ref(0)
 const appHash = ref('')
 const rpcRetry = ref(5)
 const mediaTimeout = ref(0)
+const progressEditInterval = ref(1)
 const relayChatID = ref(0)
 const relayKeepMessages = ref(true)
 const proxyEnable = ref(false)
@@ -145,6 +146,7 @@ async function loadSettings() {
     appHash.value = String(telegram.app_hash ?? '')
     rpcRetry.value = Number(telegram.rpc_retry ?? 5)
     mediaTimeout.value = Number(telegram.media_group_timeout ?? 0)
+    progressEditInterval.value = Number(telegram.progress_edit_interval_seconds ?? 1)
     relayChatID.value = Number(telegram.relay_chat_id ?? 0)
     relayKeepMessages.value = Boolean(telegram.relay_keep_messages ?? false)
     proxyEnable.value = Boolean(proxy.enable)
@@ -191,6 +193,14 @@ function validateBotSettings(): boolean {
     fail(t('telegram.validation.mediaTimeout'), 'tg-media-timeout')
     return false
   }
+  if (
+    !Number.isInteger(progressEditInterval.value) ||
+    progressEditInterval.value < 1 ||
+    progressEditInterval.value > 60
+  ) {
+    fail(t('telegram.validation.progressEditInterval'), 'tg-progress-edit-interval')
+    return false
+  }
   if (!Number.isInteger(relayChatID.value) || !isRelayChatID(relayChatID.value)) {
     fail(t('telegram.validation.relayChatId'), 'tg-relay-chat-id')
     return false
@@ -217,6 +227,7 @@ async function saveBotSettings() {
       app_hash: appHash.value,
       rpc_retry: rpcRetry.value,
       media_group_timeout: mediaTimeout.value,
+      progress_edit_interval_seconds: progressEditInterval.value,
       relay_chat_id: relayChatID.value,
       relay_keep_messages: relayKeepMessages.value,
       proxy: { enable: proxyEnable.value, url: proxyURL.value },
@@ -570,6 +581,27 @@ async function logoutUserbot() {
               :aria-invalid="invalidField === 'tg-media-timeout' ? 'true' : undefined"
               @input="clear('tg-media-timeout')"
             />
+          </div>
+          <div
+            class="field"
+            :class="{ 'is-invalid': invalidField === 'tg-progress-edit-interval' }"
+          >
+            <label for="tg-progress-edit-interval">
+              {{ t('telegram.botPanel.progressEditInterval') }}
+            </label>
+            <input
+              id="tg-progress-edit-interval"
+              v-model.number="progressEditInterval"
+              type="number"
+              min="1"
+              max="60"
+              :aria-invalid="invalidField === 'tg-progress-edit-interval' ? 'true' : undefined"
+              :aria-describedby="'tg-progress-edit-interval-hint'"
+              @input="clear('tg-progress-edit-interval')"
+            />
+            <span id="tg-progress-edit-interval-hint" class="hint">
+              {{ t('telegram.botPanel.progressEditIntervalHint') }}
+            </span>
           </div>
           <div class="field" :class="{ 'is-invalid': invalidField === 'tg-proxy' }">
             <label for="tg-proxy">{{ t('telegram.botPanel.proxyURL') }}</label>

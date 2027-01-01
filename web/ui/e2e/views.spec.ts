@@ -26,3 +26,10 @@ test('loads every console view without errors', async ({ page }) => {
   }
   expect(failures).toEqual([])
 })
+
+test('shows the progress edit interval setting on the telegram view', async ({ page }) => {
+  await page.goto('/telegram')
+  const field = page.getByLabel(/Progress edit interval/)
+  await expect(field).toBeVisible()
+  await expect(field).toHaveValue('1')
+})
