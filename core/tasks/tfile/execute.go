@@ -2,6 +2,7 @@ package tfile
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,7 +12,6 @@ import (
 	"github.com/duke-git/lancet/v2/retry"
 	"github.com/krau/SaveAny-Bot/common/tdler"
 	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
-	"github.com/krau/SaveAny-Bot/common/utils/ioutil"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/core"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
@@ -62,32 +62,17 @@ func (t *Task) Execute(ctx context.Context) (err error) {
 	}
 	savedPath := t.Path
 	err = retry.Retry(func() error {
-		file, err := os.Open(t.localPath)
-		if err != nil {
-			return fmt.Errorf("failed to open cache file: %w", err)
-		}
-		defer file.Close()
-		uploadProgress, tracksUpload := t.Progress.(UploadProgressTracker)
-		if !tracksUpload {
-			if savedPath, err = storage.SaveWithPath(vctx, t.Storage, file, t.Path); err != nil {
-				return fmt.Errorf("failed to save file: %w", err)
+		var onProgress func(uploaded, total int64)
+		if uploadProgress, tracksUpload := t.Progress.(UploadProgressTracker); tracksUpload {
+			uploadProgress.OnUploadStart(vctx, t, fileStat.Size())
+			onProgress = func(uploaded, total int64) {
+				uploadProgress.OnUploadProgress(vctx, t, uploaded, total)
 			}
-			return nil
 		}
-
-		uploadProgress.OnUploadStart(vctx, t, fileStat.Size())
-		onProgress := func(uploaded, total int64) {
-			uploadProgress.OnUploadProgress(vctx, t, uploaded, total)
-		}
-		if progressSaver, ok := t.Storage.(storage.StorageProgressSaver); ok {
-			err = progressSaver.SaveWithProgress(vctx, file, t.Path, onProgress)
-			savedPath = t.Path
-		} else {
-			var reader io.Reader = ioutil.NewProgressReader(file, fileStat.Size(), onProgress)
-			savedPath, err = storage.SaveWithPath(vctx, t.Storage, reader, t.Path)
-		}
-		if err != nil {
-			return fmt.Errorf("failed to save file: %w", err)
+		var saveErr error
+		savedPath, saveErr = storage.SaveLocalFile(vctx, t.Storage, t.localPath, t.Path, storagetypes.LocalFileMove, onProgress)
+		if saveErr != nil {
+			return fmt.Errorf("failed to save file: %w", saveErr)
 		}
 		return nil
 	}, retry.RetryTimes(uint(config.C().Retry)), retry.Context(vctx))
@@ -98,7 +83,7 @@ func (t *Task) Execute(ctx context.Context) (err error) {
 		return fmt.Errorf("failed to persist task completion: %w", err)
 	}
 	t.saveMetadataSidecar(ctx, savedPath)
-	if err := os.Remove(t.localPath); err != nil {
+	if err := os.Remove(t.localPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logger.Errorf("Failed to remove cache file: %v", err)
 	}
 	return nil

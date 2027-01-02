@@ -24,6 +24,10 @@ type Options struct {
 	RetryDelay    time.Duration
 	OnProgress    func(uploaded, total int64)
 	RequireUpload bool
+	// AllowHardLink permits same-filesystem hard-linking while keeping the
+	// source path intact until the caller removes it. Only set this for
+	// immutable staging files owned by the caller.
+	AllowHardLink bool
 }
 
 func (o Options) validate() error {
@@ -50,6 +54,14 @@ func SaveFileWithPath(ctx context.Context, localPath, storagePath string, opts O
 	if err := opts.validate(); err != nil {
 		return "", err
 	}
+	if opts.AllowHardLink {
+		if saver, ok := opts.Storage.(storage.StorageLocalFileSaver); ok {
+			actualPath, handled, err := trySaveLocalFile(ctx, saver, localPath, storagePath, opts)
+			if handled {
+				return actualPath, err
+			}
+		}
+	}
 	file, err := os.Open(localPath)
 	if err != nil {
 		return "", fmt.Errorf("upload: open %s: %w", localPath, err)
@@ -68,6 +80,51 @@ func SaveFileWithPath(ctx context.Context, localPath, storagePath string, opts O
 	return saveWithPath(ctx, file, info.Size(), storagePath, opts)
 }
 
+func trySaveLocalFile(
+	ctx context.Context,
+	saver storage.StorageLocalFileSaver,
+	localPath string,
+	storagePath string,
+	opts Options,
+) (string, bool, error) {
+	info, err := os.Stat(localPath)
+	if err != nil {
+		return "", true, fmt.Errorf("upload: stat %s: %w", localPath, err)
+	}
+	if info.IsDir() {
+		return "", true, fmt.Errorf("upload: %s is a directory", localPath)
+	}
+	uploadCtx := buildUploadContext(ctx, info.Size(), opts)
+
+	var lastErr error
+	for attempt := 0; attempt < opts.Retries; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return "", true, err
+		}
+		actualPath, err := saver.SaveLocalFile(uploadCtx, localPath, storagePath, storagetypes.LocalFileLink)
+		if err == nil {
+			if opts.OnProgress != nil {
+				opts.OnProgress(info.Size(), info.Size())
+			}
+			return actualPath, true, nil
+		}
+		if errors.Is(err, storagetypes.ErrLocalFileUnsupported) {
+			return "", false, nil
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, storagetypes.ErrUploadSkipped) {
+			return "", true, err
+		}
+		lastErr = err
+		if attempt+1 >= opts.Retries {
+			break
+		}
+		if err := sleepRetry(ctx, opts.RetryDelay); err != nil {
+			return "", true, err
+		}
+	}
+	return "", true, fmt.Errorf("upload failed after %d attempt(s): %w", opts.Retries, lastErr)
+}
+
 // Save uploads a seekable reader. The reader is rewound before each attempt so
 // a retry never sends a partially consumed stream.
 func Save(ctx context.Context, reader io.ReadSeeker, size int64, storagePath string, opts Options) error {
@@ -79,13 +136,7 @@ func saveWithPath(ctx context.Context, reader io.ReadSeeker, size int64, storage
 	if err := opts.validate(); err != nil {
 		return "", err
 	}
-	uploadCtx := context.WithValue(ctx, ctxkey.ContentLength, size)
-	if opts.Overwrite {
-		uploadCtx = storage.WithOverwrite(uploadCtx)
-	}
-	if opts.RequireUpload {
-		uploadCtx = storagetypes.WithRequiredUpload(uploadCtx)
-	}
+	uploadCtx := buildUploadContext(ctx, size, opts)
 
 	var lastErr error
 	for attempt := 0; attempt < opts.Retries; attempt++ {
@@ -106,17 +157,36 @@ func saveWithPath(ctx context.Context, reader io.ReadSeeker, size int64, storage
 		if attempt+1 >= opts.Retries {
 			break
 		}
-		if opts.RetryDelay > 0 {
-			timer := time.NewTimer(opts.RetryDelay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return "", ctx.Err()
-			case <-timer.C:
-			}
+		if err := sleepRetry(ctx, opts.RetryDelay); err != nil {
+			return "", err
 		}
 	}
 	return "", fmt.Errorf("upload failed after %d attempt(s): %w", opts.Retries, lastErr)
+}
+
+func buildUploadContext(ctx context.Context, size int64, opts Options) context.Context {
+	uploadCtx := context.WithValue(ctx, ctxkey.ContentLength, size)
+	if opts.Overwrite {
+		uploadCtx = storage.WithOverwrite(uploadCtx)
+	}
+	if opts.RequireUpload {
+		uploadCtx = storagetypes.WithRequiredUpload(uploadCtx)
+	}
+	return uploadCtx
+}
+
+func sleepRetry(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func saveOnce(ctx context.Context, reader io.ReadSeeker, size int64, storagePath string, opts Options) (string, error) {

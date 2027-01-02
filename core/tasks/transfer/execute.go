@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
+	"github.com/krau/SaveAny-Bot/pkg/storagetypes"
 	"github.com/krau/SaveAny-Bot/pkg/taskevent"
 	"github.com/krau/SaveAny-Bot/storage"
 	"golang.org/x/sync/errgroup"
@@ -101,15 +102,18 @@ func (t *Task) processElement(ctx context.Context, elem TaskElement) error {
 		if err != nil {
 			return fmt.Errorf("failed to download to temp: %w", err)
 		}
-		defer os.Remove(tempFile.Name())
-		defer tempFile.Close()
-
-		if _, err := tempFile.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("failed to seek temp file: %w", err)
+		tempPath := tempFile.Name()
+		defer func() {
+			if err := os.Remove(tempPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				logger.Warnf("Failed to remove temp file %s: %v", tempPath, err)
+			}
+		}()
+		if err := tempFile.Close(); err != nil {
+			return fmt.Errorf("failed to close temp file: %w", err)
 		}
 
 		logger.Infof("Uploading file to storage (size: %d bytes)", size)
-		if err := elem.TargetStorage.Save(ctx, tempFile, storagePath); err != nil {
+		if _, err := storage.SaveLocalFile(ctx, elem.TargetStorage, tempPath, storagePath, storagetypes.LocalFileMove, nil); err != nil {
 			return fmt.Errorf("failed to upload file to storage: %w", err)
 		}
 	}

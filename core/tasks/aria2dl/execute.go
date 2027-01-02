@@ -13,7 +13,9 @@ import (
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/pkg/aria2"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
+	"github.com/krau/SaveAny-Bot/pkg/storagetypes"
 	"github.com/krau/SaveAny-Bot/pkg/taskevent"
+	"github.com/krau/SaveAny-Bot/storage"
 )
 
 // Execute implements core.Executable.
@@ -185,12 +187,6 @@ func (t *Task) transferFile(ctx context.Context, filePath string) error {
 		return fmt.Errorf("failed to stat file %s: %w", filePath, err)
 	}
 
-	f, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s: %w", filePath, err)
-	}
-	defer f.Close()
-
 	// Set content length in context for storage
 	ctx = context.WithValue(ctx, ctxkey.ContentLength, fileInfo.Size())
 
@@ -198,6 +194,20 @@ func (t *Task) transferFile(ctx context.Context, filePath string) error {
 	destPath := filepath.Join(t.StorPath, fileName)
 
 	logger.Infof("Transferring file %s to %s:%s", fileName, t.Storage.Name(), destPath)
+
+	if !config.C().Aria2.KeepFile {
+		if _, err := storage.SaveLocalFile(ctx, t.Storage, filePath, destPath, storagetypes.LocalFileMove, nil); err != nil {
+			return fmt.Errorf("failed to save file %s to storage: %w", fileName, err)
+		}
+		logger.Infof("Successfully transferred file %s", fileName)
+		return nil
+	}
+
+	f, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to open file %s: %w", filePath, err)
+	}
+	defer f.Close()
 
 	if err := t.Storage.Save(ctx, f, destPath); err != nil {
 		return fmt.Errorf("failed to save file %s to storage: %w", fileName, err)
@@ -213,9 +223,9 @@ func (t *Task) removeFileIfNeeded(filePath string) {
 	}
 
 	logger := log.FromContext(t.ctx)
-	if err := os.Remove(filePath); err != nil {
+	if err := os.Remove(filePath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logger.Warnf("Failed to remove local file %s: %v", filePath, err)
-	} else {
+	} else if err == nil {
 		logger.Debugf("Removed local file %s", filePath)
 	}
 }

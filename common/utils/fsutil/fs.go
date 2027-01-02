@@ -47,7 +47,11 @@ func (f *File) CloseAndRemove() error {
 	if errors.Is(closeErr, os.ErrClosed) {
 		closeErr = nil
 	}
-	return errors.Join(closeErr, f.Remove())
+	removeErr := f.Remove()
+	if errors.Is(removeErr, os.ErrNotExist) {
+		removeErr = nil
+	}
+	return errors.Join(closeErr, removeErr)
 }
 
 func CreateFile(fp string) (*File, error) {

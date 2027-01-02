@@ -11,7 +11,9 @@ import (
 	"github.com/duke-git/lancet/v2/retry"
 	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
 	"github.com/krau/SaveAny-Bot/config"
+	"github.com/krau/SaveAny-Bot/pkg/storagetypes"
 	"github.com/krau/SaveAny-Bot/pkg/taskevent"
+	"github.com/krau/SaveAny-Bot/storage"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -84,11 +86,10 @@ func (t *Task) processPic(ctx context.Context, picUrl string, index int) error {
 			if err != nil {
 				return fmt.Errorf("failed to copy picture %s to cache file: %w", filename, err)
 			}
-			_, err = cacheFile.Seek(0, 0)
-			if err != nil {
-				return fmt.Errorf("failed to seek cache file for picture %s: %w", filename, err)
+			if err := cacheFile.Close(); err != nil {
+				return fmt.Errorf("failed to close cache file for picture %s: %w", filename, err)
 			}
-			err = t.Stor.Save(ctx, cacheFile, path.Join(t.StorPath, filename))
+			_, err = storage.SaveLocalFile(ctx, t.Stor, cacheFile.Name(), path.Join(t.StorPath, filename), storagetypes.LocalFileMove, nil)
 			if err != nil {
 				return fmt.Errorf("failed to save picture %s: %w", filename, err)
 			}

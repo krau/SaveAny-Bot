@@ -16,7 +16,9 @@ import (
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
 	"github.com/krau/SaveAny-Bot/pkg/parser"
+	"github.com/krau/SaveAny-Bot/pkg/storagetypes"
 	"github.com/krau/SaveAny-Bot/pkg/taskevent"
+	"github.com/krau/SaveAny-Bot/storage"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -134,11 +136,11 @@ func (t *Task) processResource(ctx context.Context, resource parser.Resource) er
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		_, err = cacheFile.Seek(0, 0)
-		if err != nil {
-			return fmt.Errorf("failed to seek cache file for resource %s: %w", resource.URL, err)
+		if err := cacheFile.Close(); err != nil {
+			return fmt.Errorf("failed to close cache file for resource %s: %w", resource.URL, err)
 		}
-		return t.Stor.Save(ctx, cacheFile, path.Join(t.StorPath, filename))
+		_, err = storage.SaveLocalFile(ctx, t.Stor, cacheFile.Name(), path.Join(t.StorPath, filename), storagetypes.LocalFileMove, nil)
+		return err
 	}, retry.Context(ctx), retry.RetryTimes(uint(config.C().Retry)))
 	if ctx.Err() != nil {
 		return ctx.Err()

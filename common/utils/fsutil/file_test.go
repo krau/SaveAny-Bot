@@ -11,11 +11,13 @@ import (
 
 func TestCloseAndRemove(t *testing.T) {
 	tests := []struct {
-		name     string
-		preClose bool
+		name      string
+		preClose  bool
+		preRemove bool
 	}{
 		{name: "open file"},
 		{name: "already closed file", preClose: true},
+		{name: "already removed file", preClose: true, preRemove: true},
 	}
 
 	for _, tt := range tests {
@@ -28,6 +30,11 @@ func TestCloseAndRemove(t *testing.T) {
 			if tt.preClose {
 				if err := file.Close(); err != nil {
 					t.Fatalf("Close() failed: %v", err)
+				}
+			}
+			if tt.preRemove {
+				if err := os.Remove(filePath); err != nil {
+					t.Fatalf("Remove() failed: %v", err)
 				}
 			}
 

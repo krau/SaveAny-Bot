@@ -14,6 +14,8 @@ import (
 
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
+	"github.com/krau/SaveAny-Bot/pkg/storagetypes"
+	"github.com/krau/SaveAny-Bot/storage"
 )
 
 // Execute implements core.Executable.
@@ -202,12 +204,6 @@ func (t *Task) transferFile(ctx context.Context, tempDir, relPath string) error 
 		return fmt.Errorf("failed to stat file %s: %w", filePath, err)
 	}
 
-	f, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to open file %s: %w", filePath, err)
-	}
-	defer f.Close()
-
 	// Set content length in context for storage
 	ctx = context.WithValue(ctx, ctxkey.ContentLength, fileInfo.Size())
 
@@ -215,7 +211,7 @@ func (t *Task) transferFile(ctx context.Context, tempDir, relPath string) error 
 
 	logger.Infof("Transferring file %s to %s:%s", relPath, t.Storage.Name(), destPath)
 
-	if err := t.Storage.Save(ctx, f, destPath); err != nil {
+	if _, err := storage.SaveLocalFile(ctx, t.Storage, filePath, destPath, storagetypes.LocalFileMove, nil); err != nil {
 		return fmt.Errorf("failed to save file %s to storage: %w", relPath, err)
 	}
 

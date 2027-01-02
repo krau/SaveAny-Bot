@@ -3,9 +3,12 @@ package storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 
+	"github.com/krau/SaveAny-Bot/common/utils/ioutil"
 	storcfg "github.com/krau/SaveAny-Bot/config/storage"
 	"github.com/krau/SaveAny-Bot/pkg/enums/ctxkey"
 	storenum "github.com/krau/SaveAny-Bot/pkg/enums/storage"
@@ -114,6 +117,72 @@ func SaveWithPath(ctx context.Context, st Storage, reader io.Reader, storagePath
 	return storagePath, st.Save(ctx, reader, storagePath)
 }
 
+// StorageLocalFileSaver can ingest an existing local regular file without
+// copying its contents (for example via same-filesystem hard link or rename).
+// Backends return storagetypes.ErrLocalFileUnsupported when direct ingest is
+// not possible so callers can fall back to streaming.
+type StorageLocalFileSaver interface {
+	Storage
+	SaveLocalFile(ctx context.Context, localPath, storagePath string, mode storagetypes.LocalFileMode) (string, error)
+}
+
+// SaveLocalFile saves an existing local file to st, trying a same-filesystem
+// zero-copy path when supported before falling back to streaming. If onProgress
+// is non-nil, it is reported once on completion for zero-copy saves and
+// incrementally during streaming fallback.
+func SaveLocalFile(
+	ctx context.Context,
+	st Storage,
+	localPath string,
+	storagePath string,
+	mode storagetypes.LocalFileMode,
+	onProgress func(uploaded, total int64),
+) (string, error) {
+	if saver, ok := st.(StorageLocalFileSaver); ok {
+		var knownSize int64 = -1
+		if onProgress != nil {
+			if size, ok := ctx.Value(ctxkey.ContentLength).(int64); ok && size >= 0 {
+				knownSize = size
+			} else if info, statErr := os.Stat(localPath); statErr == nil {
+				knownSize = info.Size()
+			}
+		}
+		actualPath, err := saver.SaveLocalFile(ctx, localPath, storagePath, mode)
+		if err == nil {
+			if onProgress != nil && knownSize >= 0 {
+				onProgress(knownSize, knownSize)
+			}
+			return actualPath, nil
+		}
+		if !errors.Is(err, storagetypes.ErrLocalFileUnsupported) {
+			return "", err
+		}
+	}
+
+	file, err := os.Open(localPath)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	size, hasSize := ctx.Value(ctxkey.ContentLength).(int64)
+	if !hasSize || size < 0 {
+		if info, statErr := file.Stat(); statErr == nil {
+			size = info.Size()
+			ctx = context.WithValue(ctx, ctxkey.ContentLength, size)
+		}
+	}
+	if onProgress != nil {
+		if _, reportsPath := st.(StoragePathSaver); !reportsPath {
+			if progressSaver, ok := st.(StorageProgressSaver); ok {
+				return storagePath, progressSaver.SaveWithProgress(ctx, file, storagePath, onProgress)
+			}
+		}
+		return SaveWithPath(ctx, st, ioutil.NewProgressReader(file, size, onProgress), storagePath)
+	}
+	return SaveWithPath(ctx, st, file, storagePath)
+}
+
 type StorageReadable interface {
 	Storage
 	OpenFile(ctx context.Context, filePath string) (io.ReadCloser, int64, error)
@@ -123,6 +192,7 @@ var _ StorageProgressSaver = (*telegram.Telegram)(nil)
 var _ StorageBatchProgressSaver = (*telegram.Telegram)(nil)
 var _ StorageTester = (*telegram.Telegram)(nil)
 var _ StoragePathSaver = (*local.Local)(nil)
+var _ StorageLocalFileSaver = (*local.Local)(nil)
 var _ StorageSidecarWriter = (*telegram.Telegram)(nil)
 
 var _ StorageListable = (*alist.Alist)(nil)

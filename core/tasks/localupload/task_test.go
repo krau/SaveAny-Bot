@@ -17,6 +17,7 @@ import (
 	storenum "github.com/krau/SaveAny-Bot/pkg/enums/storage"
 	"github.com/krau/SaveAny-Bot/pkg/taskevent"
 	"github.com/krau/SaveAny-Bot/pkg/taskspec"
+	"github.com/krau/SaveAny-Bot/storage/local"
 )
 
 func TestExecuteUsesOriginalStagingRoot(t *testing.T) {
@@ -47,6 +48,37 @@ func TestExecuteUsesOriginalStagingRoot(t *testing.T) {
 	results := task.ItemResults()
 	if len(results) != 1 || results[0].Status != core.ItemStatusCompleted {
 		t.Fatalf("item results = %+v", results)
+	}
+}
+
+func TestExecuteHardLinksToLocalStorageAndPreservesStaging(t *testing.T) {
+	root, payload := stageTask(t, "local-link-task", []byte("staged-video"))
+	payloadInfo, err := os.Stat(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destBase := t.TempDir()
+	st := &local.Local{}
+	if err := st.Init(context.Background(), &storcfg.LocalStorageConfig{
+		Name: "local", Type: "local", Enable: true, BasePath: destBase,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	task := NewTask("local-link-task", root, "clip.mp4", payloadInfo.Size(), st, "videos", false)
+	if err := task.Execute(context.Background()); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	dst := filepath.Join(destBase, "videos", "clip.mp4")
+	dstInfo, err := os.Stat(dst)
+	if err != nil {
+		t.Fatalf("stat destination: %v", err)
+	}
+	if !os.SameFile(payloadInfo, dstInfo) {
+		t.Fatal("expected destination to share inode with staged payload")
+	}
+	if _, err := os.Stat(payload); err != nil {
+		t.Fatalf("staged payload must remain until lifecycle persists completion: %v", err)
 	}
 }
 

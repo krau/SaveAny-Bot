@@ -459,28 +459,21 @@ func (t *Task) processElement(ctx context.Context, elem *TaskElement) error {
 	savedPath := elem.Path
 	err = retry.Retry(func() error {
 		attempt++
-		var file *os.File
-		file, err = os.Open(elem.localPath)
-		if err != nil {
+		if _, statErr := os.Lstat(elem.localPath); statErr != nil {
 			lastFailureStage = FailureStageCache
-			t.markItemRetry(elem.ID, lastFailureStage, attempt, retryLimit, err)
+			t.markItemRetry(elem.ID, lastFailureStage, attempt, retryLimit, statErr)
 			t.notifyStateChange(vctx)
-			return fmt.Errorf("failed to open cache file: %w", err)
+			return fmt.Errorf("failed to access cache file: %w", statErr)
 		}
-		defer file.Close()
 		onProgress(0, fileStat.Size())
-		if progressSaver, ok := elem.Storage.(storage.StorageProgressSaver); ok {
-			err = progressSaver.SaveWithProgress(vctx, file, elem.Path, onProgress)
-			savedPath = elem.Path
-		} else {
-			savedPath, err = storage.SaveWithPath(vctx, elem.Storage, ioutil.NewProgressReader(file, fileStat.Size(), onProgress), elem.Path)
-		}
-		if err != nil {
-			logger.Errorf("Failed to save file: %s, retrying...", err)
+		var saveErr error
+		savedPath, saveErr = storage.SaveLocalFile(vctx, elem.Storage, elem.localPath, elem.Path, storagetypes.LocalFileMove, onProgress)
+		if saveErr != nil {
+			logger.Errorf("Failed to save file: %s, retrying...", saveErr)
 			lastFailureStage = t.itemFailureStage(elem.ID)
-			t.markItemRetry(elem.ID, lastFailureStage, attempt, retryLimit, err)
+			t.markItemRetry(elem.ID, lastFailureStage, attempt, retryLimit, saveErr)
 			t.notifyStateChange(vctx)
-			return err
+			return saveErr
 		}
 		return nil
 	}, retry.Context(vctx), retry.RetryTimes(uint(config.C().Retry)))
@@ -494,7 +487,7 @@ func (t *Task) processElement(ctx context.Context, elem *TaskElement) error {
 		}
 		elem.saveMetadataSidecar(vctx, savedPath)
 		t.notifyStateChange(vctx)
-		if err := os.Remove(elem.localPath); err != nil {
+		if err := os.Remove(elem.localPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			logger.Errorf("Failed to remove cache file: %v", err)
 		}
 	} else {

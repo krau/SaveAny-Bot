@@ -63,6 +63,7 @@ func (t *Task) Execute(ctx context.Context) (retErr error) {
 		RetryDelay:    3 * time.Second,
 		OnProgress:    onProgress,
 		RequireUpload: true,
+		AllowHardLink: true,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to upload staged file: %w", err)
