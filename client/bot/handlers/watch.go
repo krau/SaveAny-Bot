@@ -269,15 +269,98 @@ func editWatchRemove(ctx *ext.Context, update *ext.Update, args []string) error 
 	return editWatchList(ctx, update)
 }
 
+type watchCaptionKey struct {
+	chatID  int64
+	groupID int64
+}
+
+type watchCaptionEntry struct {
+	caption   string
+	expiresAt time.Time
+}
+
 type watchMediaGroupHandler struct {
-	groups map[int64]map[uint][]tfile.TGFileMessage // chatID -> userID -> files
-	timers map[int64]map[uint]*time.Timer
-	mu     sync.Mutex
+	groups   map[int64]map[uint][]tfile.TGFileMessage // chatID -> userID -> files
+	timers   map[int64]map[uint]*time.Timer
+	captions map[watchCaptionKey]watchCaptionEntry
+	mu       sync.Mutex
 }
 
 var watchMediaGroupMgr = &watchMediaGroupHandler{
-	groups: make(map[int64]map[uint][]tfile.TGFileMessage),
-	timers: make(map[int64]map[uint]*time.Timer),
+	groups:   make(map[int64]map[uint][]tfile.TGFileMessage),
+	timers:   make(map[int64]map[uint]*time.Timer),
+	captions: make(map[watchCaptionKey]watchCaptionEntry),
+}
+
+func watchFilteredCaptionTTL() time.Duration {
+	timeout := time.Duration(max(config.C().Telegram.MediaGroupTimeout, 1)) * time.Second
+	return max(timeout*3, 30*time.Second)
+}
+
+func (w *watchMediaGroupHandler) pruneExpiredCaptionsLocked(now time.Time) {
+	for key, entry := range w.captions {
+		if !now.Before(entry.expiresAt) {
+			delete(w.captions, key)
+		}
+	}
+}
+
+func (w *watchMediaGroupHandler) recordFilteredCaption(chatID, groupID int64, caption string, ttl time.Duration) {
+	if groupID == 0 || strings.TrimSpace(caption) == "" {
+		return
+	}
+	now := time.Now()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.captions == nil {
+		w.captions = make(map[watchCaptionKey]watchCaptionEntry)
+	}
+	w.pruneExpiredCaptionsLocked(now)
+	key := watchCaptionKey{chatID: chatID, groupID: groupID}
+	if existing, ok := w.captions[key]; ok && now.Before(existing.expiresAt) {
+		return
+	}
+	w.captions[key] = watchCaptionEntry{
+		caption:   caption,
+		expiresAt: now.Add(ttl),
+	}
+}
+
+func (w *watchMediaGroupHandler) filteredCaption(chatID, groupID int64) string {
+	if groupID == 0 {
+		return ""
+	}
+	now := time.Now()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	key := watchCaptionKey{chatID: chatID, groupID: groupID}
+	entry, ok := w.captions[key]
+	if !ok {
+		return ""
+	}
+	if !now.Before(entry.expiresAt) {
+		delete(w.captions, key)
+		return ""
+	}
+	return entry.caption
+}
+
+func (w *watchMediaGroupHandler) filteredCaptionsForChat(chatID int64) map[int64]string {
+	now := time.Now()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pruneExpiredCaptionsLocked(now)
+	var result map[int64]string
+	for key, entry := range w.captions {
+		if key.chatID != chatID {
+			continue
+		}
+		if result == nil {
+			result = make(map[int64]string)
+		}
+		result[key.groupID] = entry.caption
+	}
+	return result
 }
 
 func (w *watchMediaGroupHandler) addFile(chatID int64, userID uint, file tfile.TGFileMessage, timeout time.Duration, callback func([]tfile.TGFileMessage)) {
@@ -330,7 +413,14 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 		}
 		logger.Debug("Received media message event", "chat_id", event.ChatID, "file_name", event.File.Name())
 		message := event.File.Message()
-		if message == nil || !mediafilter.Allowed(message.Media) {
+		if message == nil {
+			logger.Debug("Skipping media message with nil message", "chat_id", event.ChatID, "file_name", event.File.Name())
+			continue
+		}
+		if !mediafilter.Allowed(message.Media) {
+			if groupID, grouped := message.GetGroupedID(); grouped && groupID != 0 && strings.TrimSpace(message.GetMessage()) != "" {
+				watchMediaGroupMgr.recordFilteredCaption(event.ChatID, groupID, message.GetMessage(), watchFilteredCaptionTTL())
+			}
 			logger.Debug("Skipping filtered media message", "chat_id", event.ChatID, "file_name", event.File.Name())
 			continue
 		}
@@ -341,7 +431,15 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 			logger.Errorf("Failed to get watch chats for chat ID %d: %v", event.ChatID, err)
 			continue
 		}
+		msgGroupID, msgGrouped := message.GetGroupedID()
+		var fallbackCaption string
+		if msgGrouped && msgGroupID != 0 && strings.TrimSpace(message.GetMessage()) == "" {
+			fallbackCaption = watchMediaGroupMgr.filteredCaption(event.ChatID, msgGroupID)
+		}
 		msgText := message.GetMessage()
+		if strings.TrimSpace(msgText) == "" && fallbackCaption != "" {
+			msgText = fallbackCaption
+		}
 		for _, chat := range chats {
 			if chat.MessageFilter != "" {
 				filter := strings.Split(chat.MessageFilter, ":")
@@ -386,15 +484,16 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 					defaultDirPath = dir.Path
 				}
 			}
+			userFile := file
 			switch user.FilenameStrategy {
 			case fnamest.Message.String():
-				file.SetName(tgutil.GenFileNameFromMessage(*file.Message()))
+				userFile.SetName(tgutil.GenFileNameFromMessage(*userFile.Message()))
 			case fnamest.Template.String():
 				if user.FilenameTemplate == "" {
 					logger.Warnf("Empty filename template for user %d, using default filename", user.ChatID)
 					break
 				}
-				message := file.Message()
+				message := userFile.Message()
 				tmpl, err := template.New("filename").Parse(user.FilenameTemplate)
 				if err != nil {
 					logger.Errorf("Failed to parse filename template for user %d: %s", user.ChatID, err)
@@ -407,27 +506,45 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 					log.FromContext(ctx).Errorf("failed to execute filename template: %s", err)
 					break
 				}
-				file.SetName(sb.String())
+				userFile.SetName(sb.String())
+			}
+			ruleFile := userFile
+			if fallbackCaption != "" {
+				// Evaluate album routing rules with the fallback caption before
+				// renaming so NEW-FOR-ALBUM batches can deduplicate filenames
+				// across the full group in processWatchMediaGroup.
+				applied := mediautil.ApplyAlbumCaptionsWithFallback(ctx, nil, []tfile.TGFileMessage{userFile}, map[int64]string{msgGroupID: fallbackCaption})
+				if len(applied) > 0 {
+					ruleFile = applied[0]
+				}
 			}
 
-			groupID, isGroup := file.Message().GetGroupedID()
+			groupID, isGroup := ruleFile.Message().GetGroupedID()
 			needAlbumHandling := false
 			if isGroup && groupID != 0 && user.ApplyRule && user.Rules != nil {
-				_, _, matchedDirPath := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(file))
+				_, _, matchedDirPath := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(ruleFile))
 				needAlbumHandling = matchedDirPath.NeedNewForAlbum()
 			}
 
 			if needAlbumHandling {
 				// For media groups with NEW-FOR-ALBUM rule, collect all files of the same group
-				watchMediaGroupMgr.addFile(event.ChatID, user.ID, file, time.Duration(max(config.C().Telegram.MediaGroupTimeout, 1))*time.Second, func(files []tfile.TGFileMessage) {
-					processWatchMediaGroup(ctx, botCtx, user, stor, defaultDirPath, files)
+				chatID := event.ChatID
+				watchMediaGroupMgr.addFile(chatID, user.ID, userFile, time.Duration(max(config.C().Telegram.MediaGroupTimeout, 1))*time.Second, func(files []tfile.TGFileMessage) {
+					processWatchMediaGroup(ctx, botCtx, user, stor, defaultDirPath, files, watchMediaGroupMgr.filteredCaptionsForChat(chatID))
 				})
 				continue
 			}
 
+			if fallbackCaption != "" {
+				applied := mediautil.ApplyAlbumCaptionsWithFallback(ctx, user, []tfile.TGFileMessage{userFile}, map[int64]string{msgGroupID: fallbackCaption})
+				if len(applied) > 0 {
+					userFile = applied[0]
+				}
+			}
+
 			dirPath := defaultDirPath
 			if user.ApplyRule && user.Rules != nil {
-				matched, matchedStorageName, matchedDirPath := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(file))
+				matched, matchedStorageName, matchedDirPath := ruleutil.ApplyRule(ctx, user.Rules, ruleutil.NewInput(userFile))
 				if !matched {
 					goto startCreateTask
 				}
@@ -441,10 +558,10 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 				}
 			}
 		startCreateTask:
-			storagePath := path.Join(dirPath, file.Name())
+			storagePath := path.Join(dirPath, userFile.Name())
 			injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
 			taskid := xid.New().String()
-			task, err := coretfile.NewTGFileTask(taskid, injectCtx, file, stor, storagePath, newWatchNotifyProgress(ctx, botCtx, user))
+			task, err := coretfile.NewTGFileTask(taskid, injectCtx, userFile, stor, storagePath, newWatchNotifyProgress(ctx, botCtx, user))
 			if err != nil {
 				logger.Errorf("create task failed: %s", err)
 				continue
@@ -453,19 +570,19 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 				logger.Errorf("add task failed: %s", err)
 				continue
 			}
-			logger.Infof("Added media message task for user %d in chat %d: %s", chat.UserID, event.ChatID, file.Name())
+			logger.Infof("Added media message task for user %d in chat %d: %s", chat.UserID, event.ChatID, userFile.Name())
 		}
 	}
 }
 
-func processWatchMediaGroup(ctx *ext.Context, botCtx *ext.Context, user *database.User, stor storage.Storage, dirPath string, files []tfile.TGFileMessage) {
+func processWatchMediaGroup(ctx *ext.Context, botCtx *ext.Context, user *database.User, stor storage.Storage, dirPath string, files []tfile.TGFileMessage, extraCaptions map[int64]string) {
 	logger := log.FromContext(ctx)
 	if len(files) == 0 {
 		return
 	}
 
 	useRule := user.ApplyRule && user.Rules != nil
-	files = mediautil.ApplyAlbumCaptions(ctx, user, files)
+	files = mediautil.ApplyAlbumCaptionsWithFallback(ctx, user, files, extraCaptions)
 
 	applyRule := func(file tfile.TGFileMessage) (string, ruleutil.MatchedDirPath) {
 		if !useRule {

@@ -132,6 +132,7 @@ func handleBatchSave(ctx *ext.Context, update *ext.Update, args []string) error 
 		ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorNoMessagesInRange)), nil)
 		return dispatcher.EndGroups
 	}
+	albumCaptions := mediautil.CollectAlbumCaptions(msgs)
 	files := make([]tfile.TGFileMessage, 0, len(msgs))
 	sb := strings.Builder{}
 	for _, msg := range msgs {
@@ -152,7 +153,13 @@ func handleBatchSave(ctx *ext.Context, update *ext.Update, args []string) error 
 		}
 		if filter != nil {
 			sb.Reset()
-			sb.WriteString(msg.GetMessage())
+			text := msg.GetMessage()
+			if strings.TrimSpace(text) == "" {
+				if groupID, grouped := msg.GetGroupedID(); grouped && groupID != 0 {
+					text = albumCaptions[groupID]
+				}
+			}
+			sb.WriteString(text)
 			sb.WriteString(" ")
 			fn, err := tgutil.GetMediaFileName(media)
 			if err != nil {
@@ -169,6 +176,11 @@ func handleBatchSave(ctx *ext.Context, update *ext.Update, args []string) error 
 	if len(files) == 0 {
 		ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorNoSavableMessagesInRange)), nil)
 		return dispatcher.EndGroups
+	}
+	if userDB, err := database.GetUserByChatID(ctx, responsibleUserID(update)); err != nil {
+		log.FromContext(ctx).Errorf("Failed to get user by chat ID: %s", err)
+	} else {
+		files = mediautil.ApplyAlbumCaptionsWithFallback(ctx, userDB, files, albumCaptions)
 	}
 	stor := storage.FromContext(ctx)
 	if stor == nil {

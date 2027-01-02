@@ -87,10 +87,39 @@ func FilenameFor(ctx context.Context, user *database.User, message *tg.Message) 
 	}
 }
 
+// CollectAlbumCaptions returns the first non-empty caption for each supported
+// media group represented in msgs.
+func CollectAlbumCaptions(msgs []*tg.Message) map[int64]string {
+	var captions map[int64]string
+	for _, msg := range msgs {
+		if msg == nil || msg.Media == nil || !IsSupported(msg.Media) {
+			continue
+		}
+		groupID, grouped := msg.GetGroupedID()
+		if !grouped || groupID == 0 || strings.TrimSpace(msg.GetMessage()) == "" {
+			continue
+		}
+		if captions == nil {
+			captions = make(map[int64]string)
+		}
+		if captions[groupID] == "" {
+			captions[groupID] = msg.GetMessage()
+		}
+	}
+	return captions
+}
+
 // ApplyAlbumCaptions shares one album caption with the items that carry none,
 // so filename templates and message rules see the same text for every file in
 // the group.
 func ApplyAlbumCaptions(ctx context.Context, user *database.User, files []tfile.TGFileMessage) []tfile.TGFileMessage {
+	return ApplyAlbumCaptionsWithFallback(ctx, user, files, nil)
+}
+
+// ApplyAlbumCaptionsWithFallback works like ApplyAlbumCaptions, falling back to
+// extraCaptions[groupID] when no retained item in a group carries a caption
+// (for example, when the captioned item was dropped by media filtering).
+func ApplyAlbumCaptionsWithFallback(ctx context.Context, user *database.User, files []tfile.TGFileMessage, extraCaptions map[int64]string) []tfile.TGFileMessage {
 	captions := make(map[int64]string)
 	for _, file := range files {
 		message := file.Message()
@@ -104,6 +133,12 @@ func ApplyAlbumCaptions(ctx context.Context, user *database.User, files []tfile.
 		if captions[groupID] == "" && strings.TrimSpace(message.GetMessage()) != "" {
 			captions[groupID] = message.GetMessage()
 		}
+	}
+	for groupID, caption := range extraCaptions {
+		if groupID == 0 || captions[groupID] != "" || strings.TrimSpace(caption) == "" {
+			continue
+		}
+		captions[groupID] = caption
 	}
 	if len(captions) == 0 {
 		return files
@@ -154,10 +189,12 @@ func applyAlbumCaption(ctx context.Context, user *database.User, file tfile.TGFi
 	message := file.Message()
 	copied := *message
 	copied.Message = caption
-	if name := FilenameFor(ctx, user, &copied); name != "" {
-		if _, exists := used[name]; !exists {
-			used[name] = struct{}{}
-			file.SetName(name)
+	if user != nil {
+		if name := FilenameFor(ctx, user, &copied); name != "" {
+			if _, exists := used[name]; !exists {
+				used[name] = struct{}{}
+				file.SetName(name)
+			}
 		}
 	}
 	return &captionOverride{TGFileMessage: file, message: &copied}

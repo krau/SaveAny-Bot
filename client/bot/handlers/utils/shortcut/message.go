@@ -3,6 +3,7 @@ package shortcut
 
 import (
 	"net/url"
+	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/gotd/td/telegram/downloader"
@@ -87,6 +88,7 @@ func GetFilesFromUpdateLinkMessageWithReplyEdit(ctx *ext.Context, update *ext.Up
 		return nil, nil, nil, dispatcher.EndGroups
 	}
 	files = make([]tfile.TGFileMessage, 0, len(msgLinks))
+	extraCaptions := make(map[int64]string)
 	addFile := func(client downloader.Client, msg *tg.Message) {
 		if msg == nil || msg.Media == nil {
 			logger.Warn("message is nil, skipping")
@@ -97,7 +99,16 @@ func GetFilesFromUpdateLinkMessageWithReplyEdit(ctx *ext.Context, update *ext.Up
 			logger.Debugf("message %d has no media", msg.GetID())
 			return
 		}
-		if !mediautil.IsSupported(media) || !mediafilter.Allowed(media) {
+		if !mediautil.IsSupported(media) {
+			logger.Debugf("message %d media type is not supported", msg.GetID())
+			return
+		}
+		if !mediafilter.Allowed(media) {
+			if groupID, grouped := msg.GetGroupedID(); grouped && groupID != 0 && strings.TrimSpace(msg.GetMessage()) != "" {
+				if extraCaptions[groupID] == "" {
+					extraCaptions[groupID] = msg.GetMessage()
+				}
+			}
 			logger.Debugf("message %d media type is filtered", msg.GetID())
 			return
 		}
@@ -151,6 +162,7 @@ func GetFilesFromUpdateLinkMessageWithReplyEdit(ctx *ext.Context, update *ext.Up
 		editReplied(i18n.T(i18nk.BotMsgCommonErrorNoSavableFilesFound, nil), nil)
 		return nil, nil, nil, dispatcher.EndGroups
 	}
+	files = mediautil.ApplyAlbumCaptionsWithFallback(ctx, user, files, extraCaptions)
 	return replied, files, editReplied, nil
 }
 

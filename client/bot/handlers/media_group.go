@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -34,7 +35,9 @@ type mediaGroupKey struct {
 type MediaGroupHandler struct {
 	groups          map[mediaGroupKey][]tfile.TGFileMessage
 	merged          map[mediaGroupKey]bool
+	captions        map[mediaGroupKey]map[int64]string
 	timers          map[mediaGroupKey]*time.Timer
+	gen             map[mediaGroupKey]uint64
 	mu              sync.Mutex
 	timeoutOverride time.Duration
 }
@@ -48,20 +51,68 @@ func (m *MediaGroupHandler) effectiveTimeout() time.Duration {
 
 var (
 	mediaGroupHandler = &MediaGroupHandler{
-		groups: make(map[mediaGroupKey][]tfile.TGFileMessage),
-		merged: make(map[mediaGroupKey]bool),
-		timers: make(map[mediaGroupKey]*time.Timer),
-		mu:     sync.Mutex{},
+		groups:   make(map[mediaGroupKey][]tfile.TGFileMessage),
+		merged:   make(map[mediaGroupKey]bool),
+		captions: make(map[mediaGroupKey]map[int64]string),
+		timers:   make(map[mediaGroupKey]*time.Timer),
+		gen:      make(map[mediaGroupKey]uint64),
+		mu:       sync.Mutex{},
 	}
 )
+
+func recordFilteredGroupCaption(ctx *ext.Context, update *ext.Update, key mediaGroupKey, message *tg.Message) {
+	msgGroupID, grouped := message.GetGroupedID()
+	if !grouped || msgGroupID == 0 {
+		return
+	}
+	caption := message.GetMessage()
+	if strings.TrimSpace(caption) == "" {
+		return
+	}
+	mediaGroupHandler.mu.Lock()
+	defer mediaGroupHandler.mu.Unlock()
+	if mediaGroupHandler.captions == nil {
+		mediaGroupHandler.captions = make(map[mediaGroupKey]map[int64]string)
+	}
+	if mediaGroupHandler.captions[key] == nil {
+		mediaGroupHandler.captions[key] = make(map[int64]string)
+	}
+	if mediaGroupHandler.captions[key][msgGroupID] == "" {
+		mediaGroupHandler.captions[key][msgGroupID] = caption
+	}
+	timeout := mediaGroupHandler.effectiveTimeout()
+	if timer, exists := mediaGroupHandler.timers[key]; exists {
+		// Keep the existing callback so replies target an allowed item rather
+		// than the filtered message when items arrive out of order.
+		timer.Reset(timeout)
+		return
+	}
+	if mediaGroupHandler.gen == nil {
+		mediaGroupHandler.gen = make(map[mediaGroupKey]uint64)
+	}
+	gen := mediaGroupHandler.gen[key] + 1
+	mediaGroupHandler.gen[key] = gen
+	mediaGroupHandler.timers[key] = time.AfterFunc(timeout, func() {
+		processMediaGroupFromTimer(ctx, update, key, gen)
+	})
+}
 
 func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.Message, groupID int64, mergeBatch bool) error {
 	logger := log.FromContext(ctx)
 	media := message.Media
-	if !mediautil.IsSupported(media) || !mediafilter.Allowed(media) {
+	if !mediautil.IsSupported(media) {
 		return dispatcher.EndGroups
 	}
 	userId := responsibleUserID(update)
+	key := mediaGroupKey{
+		chatID:  update.EffectiveChat().GetID(),
+		userID:  userId,
+		groupID: groupID,
+	}
+	if !mediafilter.Allowed(media) {
+		recordFilteredGroupCaption(ctx, update, key, message)
+		return dispatcher.EndGroups
+	}
 	userDB, err := database.GetUserByChatID(ctx, userId)
 	if err != nil {
 		return err
@@ -74,11 +125,6 @@ func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.M
 	}
 	mediaGroupHandler.mu.Lock()
 	defer mediaGroupHandler.mu.Unlock()
-	key := mediaGroupKey{
-		chatID:  update.EffectiveChat().GetID(),
-		userID:  userId,
-		groupID: groupID,
-	}
 	if mediaGroupHandler.groups[key] == nil {
 		mediaGroupHandler.groups[key] = make([]tfile.TGFileMessage, 0)
 	}
@@ -90,28 +136,67 @@ func handleGroupMediaMessage(ctx *ext.Context, update *ext.Update, message *tg.M
 	if timer, exists := mediaGroupHandler.timers[key]; exists {
 		timer.Stop()
 	}
+	if mediaGroupHandler.gen == nil {
+		mediaGroupHandler.gen = make(map[mediaGroupKey]uint64)
+	}
+	gen := mediaGroupHandler.gen[key] + 1
+	mediaGroupHandler.gen[key] = gen
 	mediaGroupHandler.timers[key] = time.AfterFunc(mediaGroupHandler.effectiveTimeout(), func() {
-		processMediaGroup(ctx, update, key)
+		processMediaGroupFromTimer(ctx, update, key, gen)
 	})
 	return dispatcher.EndGroups
 }
 
+func processMediaGroupFromTimer(ctx *ext.Context, update *ext.Update, key mediaGroupKey, gen uint64) {
+	mediaGroupHandler.mu.Lock()
+	if mediaGroupHandler.gen[key] != gen {
+		mediaGroupHandler.mu.Unlock()
+		return
+	}
+	items := mediaGroupHandler.groups[key]
+	merged := mediaGroupHandler.merged[key]
+	extraCaptions := mediaGroupHandler.captions[key]
+	delete(mediaGroupHandler.groups, key)
+	delete(mediaGroupHandler.merged, key)
+	delete(mediaGroupHandler.captions, key)
+	delete(mediaGroupHandler.timers, key)
+	delete(mediaGroupHandler.gen, key)
+	mediaGroupHandler.mu.Unlock()
+	processMediaGroupItems(ctx, update, key, items, merged, extraCaptions)
+}
+
 func processMediaGroup(ctx *ext.Context, update *ext.Update, key mediaGroupKey) {
-	logger := log.FromContext(ctx)
 	mediaGroupHandler.mu.Lock()
 	items := mediaGroupHandler.groups[key]
 	merged := mediaGroupHandler.merged[key]
+	extraCaptions := mediaGroupHandler.captions[key]
 	delete(mediaGroupHandler.groups, key)
 	delete(mediaGroupHandler.merged, key)
+	delete(mediaGroupHandler.captions, key)
 	delete(mediaGroupHandler.timers, key)
+	delete(mediaGroupHandler.gen, key)
 	mediaGroupHandler.mu.Unlock()
+	processMediaGroupItems(ctx, update, key, items, merged, extraCaptions)
+}
+
+func processMediaGroupItems(ctx *ext.Context, update *ext.Update, key mediaGroupKey, items []tfile.TGFileMessage, merged bool, extraCaptions map[int64]string) {
+	logger := log.FromContext(ctx)
 	if len(items) == 0 {
-		logger.Warn("No media items to process for group", "groupID", key.groupID)
+		if len(extraCaptions) > 0 {
+			logger.Debug("All media items in group were filtered", "groupID", key.groupID)
+		} else {
+			logger.Warn("No media items to process for group", "groupID", key.groupID)
+		}
 		return
 	}
 	logger.Debugf("Processing media group %d with %d items", key.groupID, len(items))
 
 	userId := responsibleUserID(update)
+	if userDB, err := database.GetUserByChatID(ctx, userId); err != nil {
+		logger.Errorf("Failed to get user by chat ID %d for album captions: %s", userId, err)
+	} else {
+		items = mediautil.ApplyAlbumCaptionsWithFallback(ctx, userDB, items, extraCaptions)
+	}
 	msg, err := ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgMediaGroupInfoSavingFiles, nil)), nil)
 	if err != nil {
 		logger.Errorf("Failed to reply: %s", err)
